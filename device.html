@@ -2695,6 +2695,15 @@
                             <label for="radarRangeSlider">Detection range <span id="radarRangeValue">--</span></label>
                             <input id="radarRangeSlider" type="range" min="1" max="8" step="1" disabled>
                         </div>
+                        <div class="settings-row" id="radarCalibrateSetting" role="button" tabindex="0">
+                            <div class="settings-row-left">
+                                <span class="settings-row-label">Calibrate empty room</span>
+                                <span class="settings-row-sublabel" id="radarCalibrateStatus">Fixes presence that never clears</span>
+                            </div>
+                            <div class="settings-row-value">
+                                <span class="chevron">›</span>
+                            </div>
+                        </div>
 
                         <!-- Hold Sensitivity — Lights-On Detection Tuning -->
                         <div class="settings-row" id="radarHoldSensitivitySetting" style="flex-direction: column; align-items: stretch; gap: var(--spacing-sm); cursor: default;">

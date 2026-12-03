@@ -1093,9 +1093,11 @@ function updateRadarSection(diag) {
     setText('val-dominantGate', radar.dominantGate != null ? `G${radar.dominantGate}` : '--');
     setText('val-radarPaused', radar.paused ? 'Yes' : 'No');
 
-    setText('val-entryThreshMove', radar.entryThreshMove != null ? radar.entryThreshMove : '--');
-    setText('val-entryThreshStatic', radar.entryThreshStatic != null ? radar.entryThreshStatic : '--');
-    setText('val-holdMultiplier', radar.holdMultiplier != null ? `${radar.holdMultiplier}x` : '--');
+    // Margins are energy needed above each gate's learned empty-room background.
+    const marginText = value => value != null ? `+${value}` : '--';
+    setText('val-entryThreshMove', marginText(radar.entryMarginMove));
+    setText('val-entryThreshStatic', marginText(radar.holdMarginStatic));
+    setText('val-holdMultiplier', marginText(radar.holdMarginMove));
     setText('val-confirmMs', radar.confirmMs != null ? `${radar.confirmMs} ms` : '-- ms');
     setText('val-departureDelayMs', radar.departureDelayMs != null ? `${radar.departureDelayMs} ms` : '-- ms');
     setText('val-maxGates', radar.maxGates != null ? radar.maxGates : '--');
@@ -1130,12 +1132,12 @@ function updateGateVisualization(gates) {
         if (moveBar) {
             const h = Math.max(2, ((g.move || 0) / maxE) * maxBarHeight);
             moveBar.style.height = `${h}px`;
-            moveBar.title = `Move: ${g.move || 0} (avg: ${g.avgMove || 0})`;
+            moveBar.title = `Move: ${g.move || 0} (avg: ${g.avgMove || 0}, background: ${g.bgMove ?? '--'})`;
         }
         if (staticBar) {
             const h = Math.max(2, ((g.static || 0) / maxE) * maxBarHeight);
             staticBar.style.height = `${h}px`;
-            staticBar.title = `Static: ${g.static || 0} (avg: ${g.avgStatic || 0})`;
+            staticBar.title = `Static: ${g.static || 0} (avg: ${g.avgStatic || 0}, background: ${g.bgStatic ?? '--'})`;
         }
     });
 }

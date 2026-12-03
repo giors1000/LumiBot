@@ -646,6 +646,20 @@ function mergeSleepHistory(historyA, historyB, tombstones = []) {
 // ============================================
 // UI Updates
 // ============================================
+function updateRadarCalibrationStatus(state) {
+    const status = document.getElementById('radarCalibrateStatus');
+    if (!status) return;
+    if (state.radarCalibrating === true) {
+        status.textContent = 'Measuring the empty room. Stay out until it finishes.';
+    } else if (state.radarCalibrationResult === 1) {
+        status.textContent = 'Calibrated for this room';
+    } else if (state.radarCalibrationResult === 2) {
+        status.textContent = 'Last calibration failed: the sensor sent no data';
+    } else {
+        status.textContent = 'Fixes presence that never clears';
+    }
+}
+
 function updateUI(state, incomingMode = undefined) {
     if (!state) return;
     if (!DeviceState.initialLoadComplete) return;
@@ -655,6 +669,7 @@ function updateUI(state, incomingMode = undefined) {
 
     // WiFi indicator
     updateWifiIndicator(state);
+    updateRadarCalibrationStatus(state);
 
     const light = state.light || false;
 
@@ -3496,6 +3511,31 @@ function setupSettingHandlers() {
         slider.addEventListener('pointercancel', restore);
     }
 
+    const radarCalibrateRow = document.getElementById('radarCalibrateSetting');
+    const startRadarCalibration = () => {
+        Modal.confirm('Calibrate empty room',
+            'After you confirm, leave the room within 15 seconds and stay out for 20 more seconds while the sensor measures the empty room.\n\nUse this if presence is shown when nobody is there or the light does not switch off after you leave.',
+            () => {
+                // Never queue this: a calibration that starts later, with
+                // someone in the room, would teach the sensor to ignore them.
+                const sent = DeviceState.deviceId && MQTTClient.connected &&
+                    MQTTClient.publishControl(DeviceState.deviceId, { command: 'calibrateRadar' },
+                        { queue: false, localFallback: false });
+                if (sent) {
+                    Toast.success('Calibration starts in 15 s. Please leave the room.');
+                } else {
+                    Toast.error('Device is offline. Calibration not started.');
+                }
+            });
+    };
+    radarCalibrateRow?.addEventListener('click', startRadarCalibration);
+    radarCalibrateRow?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            startRadarCalibration();
+        }
+    });
+
     document.getElementById('motionEnabled').addEventListener('change', (e) => {
         Haptic.light();
         MQTTClient.publishConfig(DeviceState.deviceId, { motionEnabled: e.target.checked });
@@ -4513,6 +4553,15 @@ function setupServoCalibration_Legacy(configKey, title, displayId, emoji) { // L
     });
 }
 
+// Ends a servo calibration preview on the device, returning the arm to the
+// position that matches the light state. Not queued: a late replay could move
+// the arm after the user has moved on.
+function endServoPreview() {
+    if (!DeviceState.deviceId || !MQTTClient.connected) return;
+    MQTTClient.publishControl(DeviceState.deviceId, { command: 'calibrateEnd' },
+        { queue: false, localFallback: false });
+}
+
 // ============================================
 // Professional Servo Calibration Modal
 // ============================================
@@ -5001,6 +5050,9 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
         const { backdrop, modal, close } = Modal.create({
             title: `${emoji} ${title}`,
             content,
+            // "Test" moves the arm without changing the light. However the
+            // screen closes, put the arm back where the light state needs it.
+            onClose: endServoPreview,
             actions: [
                 { label: 'Cancel', primary: false },
                 {
@@ -5539,6 +5591,9 @@ function setupSettingPicker(settingId, configKey, values, formatFn, displayId, o
         const { backdrop, modal, close } = Modal.create({
             title: meta.title,
             content,
+            // Scrolling the ON/OFF angle previews the arm live; however the
+            // picker closes, return it to the light-state position.
+            onClose: (settingId === 'angleOn' || settingId === 'angleOff') ? endServoPreview : null,
             actions: [
                 {
                     label: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-pencil"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg> Custom',
