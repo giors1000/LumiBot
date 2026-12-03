@@ -1074,11 +1074,20 @@ function updateTouchSection(diag) {
 function updateRadarSection(diag) {
     const radar = diag.radar || {};
     
-    setStatusBadge('val-radarStatus', radar.connected, radar.connected ? 'Connected' : 'Disconnected');
+    const ready = radar.detectionReady ?? radar.connected;
+    const status = !radar.connected ? 'Disconnected'
+        : radar.paused ? 'Paused'
+        : !ready ? 'Acquiring'
+        : radar.engineeringData === true ? 'Engineering'
+        : radar.engineeringData === false ? 'Basic' : 'Connected';
+    setStatusBadge('val-radarStatus', ready, status);
+    setText('val-radarGpio', radar.gpioPresence == null ? '--' : radar.gpioPresence ? 'High' : 'Low');
+    setText('val-radarFrames', radar.validPackets == null ? '--'
+        : `${radar.validPackets} valid / ${radar.invalidPackets ?? 0} rejected`);
     
     const stateEl = document.getElementById('val-radarState');
     if (stateEl) {
-        stateEl.textContent = radar.state || '--';
+        stateEl.textContent = ready ? (radar.state || '--') : '--';
         stateEl.style.color = radar.state === 'OCCUPIED' ? 'var(--success)' 
             : radar.state === 'DEPARTING' ? 'var(--warning)' : '';
     }

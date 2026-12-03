@@ -1052,6 +1052,11 @@ function formatUptime(seconds) {
     return `${mins}m`;
 }
 
+const radarControls = [
+    { id: 'entrySensSlider', valueId: 'entrySensValue', key: 'radarSensitivity', label: value => `${value}%` },
+    { id: 'radarRangeSlider', valueId: 'radarRangeValue', key: 'maxDistance', label: value => `${value * 0.75} m` }
+];
+
 function syncConfigUI(config) {
     // CRITICAL: Skip if config is empty - prevents showing defaults before device data arrives
     if (!config || typeof config !== 'object' || Object.keys(config).length === 0) {
@@ -1085,6 +1090,17 @@ function syncConfigUI(config) {
         (displayTimeout !== undefined && displayTimeout !== null)
             ? (displayTimeout === 0 ? 'Off' : Utils.formatSecondsAsDuration(displayTimeout))
             : '--';
+
+    for (const { id, valueId, key, label } of radarControls) {
+        const slider = document.getElementById(id);
+        const value = config[key];
+        slider.disabled = !Number.isInteger(value);
+        if (slider.disabled) continue;
+        if (document.activeElement !== slider) {
+            slider.value = value;
+            document.getElementById(valueId).textContent = label(value);
+        }
+    }
 
     // Hold sensitivity (lights-on only) - separate from entry sensitivity
     // Default to 50 (firmware default) when not yet reported by device
@@ -3015,6 +3031,16 @@ function setupSettingHandlers() {
         Haptic.light();
         MQTTClient.publishConfig(DeviceState.deviceId, { dayIdleEnabled: e.target.checked });
     });
+
+    for (const { id, valueId, key, label } of radarControls) {
+        const slider = document.getElementById(id);
+        slider.addEventListener('input', () => {
+            document.getElementById(valueId).textContent = label(slider.valueAsNumber);
+        });
+        slider.addEventListener('change', () => {
+            MQTTClient.publishConfig(DeviceState.deviceId, { [key]: slider.valueAsNumber });
+        });
+    }
 
     document.getElementById('motionEnabled').addEventListener('change', (e) => {
         Haptic.light();

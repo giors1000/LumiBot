@@ -2647,7 +2647,7 @@
                         <div class="settings-row" id="motionSetting">
                             <div class="settings-row-left">
                                 <span class="settings-row-label"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></svg> Motion Detection</span>
-                                <span class="settings-row-sublabel">Enable/disable radar sensor</span>
+                                <span class="settings-row-sublabel">Let presence turn the light on and off in Auto mode</span>
                             </div>
                             <label class="toggle">
                                 <input type="checkbox" id="motionEnabled" checked>
@@ -2684,6 +2684,15 @@
                                 <span id="displayTimeoutValue">--</span>
                                 <span class="chevron">›</span>
                             </div>
+                        </div>
+
+                        <div class="settings-row" style="flex-direction: column; align-items: stretch;">
+                            <label for="entrySensSlider">Entry sensitivity <span id="entrySensValue">--</span></label>
+                            <input id="entrySensSlider" type="range" min="0" max="100" step="1" disabled>
+                        </div>
+                        <div class="settings-row" style="flex-direction: column; align-items: stretch;">
+                            <label for="radarRangeSlider">Detection range <span id="radarRangeValue">--</span></label>
+                            <input id="radarRangeSlider" type="range" min="1" max="8" step="1" disabled>
                         </div>
 
                         <!-- Hold Sensitivity — Lights-On Detection Tuning -->
@@ -3163,7 +3172,7 @@
     <script src="home-service.js?v=411.0" defer></script>
     <script src="mqtt.js?v=447.0" defer></script>
     <script src="automation-engine.js?v=411.0" defer></script>
-    <script src="device.js?v=411.0" defer></script>
+    <script src="device.js?v=412.0" defer></script>
 
     <!-- Loading Splash (referenced by device.js as #initialLoader) -->
     <div id="initialLoader" style="position:fixed;inset:0;background:var(--bg-primary);z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity 0.35s ease,visibility 0.35s ease;">
