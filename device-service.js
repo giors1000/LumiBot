@@ -31,7 +31,16 @@ const DeviceService = {
         if (this._initPromise) return this._initPromise;
 
         this._initPromise = this._doInit();
-        await this._initPromise;
+        try {
+            await this._initPromise;
+            if (!this._initialized || !this.db) {
+                throw new Error('Firestore did not initialize');
+            }
+        } finally {
+            // A transient SDK/auth load failure must be retryable later in the
+            // same page session.
+            this._initPromise = null;
+        }
     },
 
     async _doInit() {
@@ -45,14 +54,12 @@ const DeviceService = {
             // CRITICAL FIX: Use the compat API (firebase.firestore()) that is already
             // loaded via <script> tags in the HTML pages (firebase-firestore-compat.js).
             if (typeof firebase === 'undefined' || typeof firebase.firestore !== 'function') {
-                console.error('[DeviceService] Firebase Firestore compat SDK not loaded.');
-                return;
+                throw new Error('Firebase Firestore compat SDK not loaded');
             }
 
             // Get Firestore instance from existing Firebase app
             if (!Auth.app) {
-                console.error('[DeviceService] Auth not initialized');
-                return;
+                throw new Error('Auth not initialized');
             }
 
             this.db = firebase.firestore();
@@ -87,21 +94,16 @@ const DeviceService = {
         const targetCleanId = deviceId.toUpperCase().replace(/[^A-F0-9]/g, '');
 
         try {
-            const devicesCol = this._getDevicesCollection(homeId);
-
-            // Listen to all devices in the home and filter client-side for case-insensitivity
-            return devicesCol.onSnapshot((snapshot) => {
-                let found = false;
-                snapshot.forEach(doc => {
-                    const cleanId = doc.id.toUpperCase().replace(/[^A-F0-9]/g, '');
-                    if (cleanId === targetCleanId) {
-                        found = true;
-                        onUpdate({ id: cleanId, ...doc.data() });
-                    }
-                });
-                if (!found) {
+            // Resolve legacy mixed-format ids once, then subscribe to exactly one
+            // document. A collection listener scaled every single-device page
+            // with the total number of devices in the home.
+            const deviceRef = await this._resolveDeviceRef(homeId, targetCleanId);
+            return deviceRef.onSnapshot((snapshot) => {
+                if (!snapshot.exists) {
                     onUpdate(null);
+                    return;
                 }
+                onUpdate({ ...snapshot.data(), id: targetCleanId });
             }, (error) => {
                 console.error('[DeviceService] Device subscription error:', error);
             });
@@ -214,20 +216,11 @@ const DeviceService = {
         }
 
         try {
-            const devicesCol = this._getDevicesCollection(homeId);
-            const snapshot = await devicesCol.get();
-            
-            let matchedDoc = null;
-            snapshot.forEach(doc => {
-                const cleanId = doc.id.toUpperCase().replace(/[^A-F0-9]/g, '');
-                if (cleanId === targetCleanId) {
-                    matchedDoc = doc;
-                }
-            });
+            const deviceRef = await this._resolveDeviceRef(homeId, targetCleanId);
+            const snapshot = await deviceRef.get();
 
-            if (matchedDoc) {
-                const data = matchedDoc.data();
-                return { id: targetCleanId, ...data };
+            if (snapshot.exists) {
+                return { ...snapshot.data(), id: targetCleanId };
             } else {
                 if (window.DEBUG) console.log('[DeviceService] ⚠️ Device NOT found in Firebase:', targetCleanId);
                 return null;
@@ -263,8 +256,7 @@ const DeviceService = {
 
             const deviceData = {
                 id: id,
-                name: cleanName,
-                addedAt: Date.now()
+                name: cleanName
             };
 
             // Preserve device type (e.g., 'blind')
@@ -274,7 +266,17 @@ const DeviceService = {
             if (device.angleOn !== undefined) deviceData.angleOn = device.angleOn;
             if (device.angleOff !== undefined) deviceData.angleOff = device.angleOff;
 
-            await deviceRef.set(deviceData);
+            // Re-provisioning is an update, not a replacement. Preserve sleep
+            // history, automations, calibration/config written by newer
+            // firmware, and the original installation timestamp.
+            await this.db.runTransaction(async transaction => {
+                const existing = await transaction.get(deviceRef);
+                if (!existing.exists) deviceData.addedAt = Date.now();
+                transaction.set(deviceRef, deviceData, { merge: true });
+            });
+            // A reprovision writes the canonical id. Replace any cached legacy
+            // reference so direct reads in this session observe the new doc.
+            this._docRefCache.set(`${homeId}/${id}`, deviceRef);
 
             if (window.DEBUG) console.log(`[DeviceService] Added device ${id} to home ${homeId}`);
             return true;
@@ -293,15 +295,51 @@ const DeviceService = {
     // and retried on the next app load via flushPendingRegistrations().
     _PENDING_REG_KEY: 'zaylo-pending-device-reg',
 
-    queuePendingRegistration(device) {
-        if (!device || !device.id) return;
+    _currentUserId() {
         try {
-            const list = JSON.parse(localStorage.getItem(this._PENDING_REG_KEY) || '[]');
-            const next = Array.isArray(list) ? list.filter(d => d && d.id !== device.id) : [];
-            next.push(device);
-            localStorage.setItem(this._PENDING_REG_KEY, JSON.stringify(next));
-            console.warn(`[DeviceService] Registration of ${device.id} queued for retry on next app load`);
-        } catch (e) { /* storage full — local DeviceList copy still exists */ }
+            if (typeof Auth !== 'undefined') {
+                const user = typeof Auth.getUser === 'function' ? Auth.getUser() : Auth.user;
+                return user && user.uid ? String(user.uid) : null;
+            }
+        } catch (e) { /* auth is not available on every test/offline page */ }
+        return null;
+    },
+
+    _readQueue(key) {
+        try {
+            const parsed = JSON.parse(localStorage.getItem(key) || '[]');
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return [];
+        }
+    },
+
+    _writeQueue(key, entries) {
+        try {
+            if (entries.length) localStorage.setItem(key, JSON.stringify(entries));
+            else localStorage.removeItem(key);
+            return true;
+        } catch (e) {
+            console.warn('[DeviceService] Could not persist retry queue:', e.message || e);
+            return false;
+        }
+    },
+
+    queuePendingRegistration(device, homeId = (typeof window !== 'undefined' ? window.activeHomeId : null)) {
+        if (!device || !device.id) return;
+        const uid = this._currentUserId();
+        const normalizedHomeId = homeId ? String(homeId) : null;
+        const id = String(device.id).toUpperCase();
+        const list = this._readQueue(this._PENDING_REG_KEY);
+        const next = list.filter(entry => {
+            const queuedDevice = entry && entry.device;
+            return !(queuedDevice && queuedDevice.id === id &&
+                entry.uid === uid && entry.homeId === normalizedHomeId);
+        });
+        next.push({ uid, homeId: normalizedHomeId, device: { ...device, id } });
+        const stored = this._writeQueue(this._PENDING_REG_KEY, next.slice(-100));
+        console.warn(`[DeviceService] Registration of ${id} queued for its original account/home`);
+        return stored;
     },
 
     /**
@@ -311,37 +349,84 @@ const DeviceService = {
      */
     async addDeviceReliably(homeId, device) {
         if (!homeId) {
-            this.queuePendingRegistration(device);
+            this.queuePendingRegistration(device, null);
             return false;
         }
         const ok = await this.addDevice(homeId, device); // returns false, never throws
-        if (!ok) this.queuePendingRegistration(device);
+        if (!ok) this.queuePendingRegistration(device, homeId);
         return ok;
     },
 
     /** Retry any registrations that failed at setup time. Call once the home is known. */
     async flushPendingRegistrations(homeId) {
         if (!homeId) return;
-        let list;
-        try {
-            list = JSON.parse(localStorage.getItem(this._PENDING_REG_KEY) || '[]');
-        } catch (e) { return; }
+        const list = this._readQueue(this._PENDING_REG_KEY);
         if (!Array.isArray(list) || !list.length) return;
 
+        const uid = this._currentUserId();
         const remaining = [];
-        for (const device of list) {
-            if (!device || !device.id) continue;
-            const ok = await this.addDevice(homeId, device);
+        for (const entry of list) {
+            // Old unscoped queue entries are deliberately retained instead of
+            // being guessed into whichever account/home happens to be active.
+            if (!entry || !entry.device || !entry.device.id ||
+                entry.uid !== uid || entry.homeId !== String(homeId)) {
+                remaining.push(entry);
+                continue;
+            }
+            const ok = await this.addDevice(homeId, entry.device);
             if (ok) {
-                console.log(`[DeviceService] Recovered queued registration for ${device.id}`);
+                console.log(`[DeviceService] Recovered queued registration for ${entry.device.id}`);
             } else {
-                remaining.push(device);
+                remaining.push(entry);
             }
         }
-        try {
-            if (remaining.length) localStorage.setItem(this._PENDING_REG_KEY, JSON.stringify(remaining));
-            else localStorage.removeItem(this._PENDING_REG_KEY);
-        } catch (e) {}
+        this._writeQueue(this._PENDING_REG_KEY, remaining);
+    },
+
+    // Cloud state writes that have already been confirmed by a device must not
+    // disappear merely because Firestore is temporarily unavailable.
+    _PENDING_UPDATE_KEY: 'zaylo-pending-device-updates-v1',
+
+    queuePendingUpdate(homeId, deviceId, updates) {
+        const uid = this._currentUserId();
+        if (!uid || !homeId || !deviceId || !updates || typeof updates !== 'object') return false;
+        const id = String(deviceId).toUpperCase().replace(/[^A-F0-9]/g, '');
+        const list = this._readQueue(this._PENDING_UPDATE_KEY);
+        const existing = list.find(entry => entry.uid === uid && entry.homeId === String(homeId) && entry.deviceId === id);
+        if (existing) {
+            existing.updates = { ...(existing.updates || {}), ...updates };
+            existing.updatedAt = Date.now();
+        } else {
+            list.push({ uid, homeId: String(homeId), deviceId: id, updates: { ...updates }, updatedAt: Date.now() });
+        }
+        return this._writeQueue(this._PENDING_UPDATE_KEY, list.slice(-100));
+    },
+
+    async updateDeviceReliably(homeId, deviceId, updates) {
+        const ok = await this.updateDevice(homeId, deviceId, updates);
+        if (!ok && !this.queuePendingUpdate(homeId, deviceId, updates)) {
+            const error = new Error('Cloud sync failed and could not be queued');
+            error.cloudQueueFailed = true;
+            throw error;
+        }
+        return ok;
+    },
+
+    async flushPendingUpdates(homeId) {
+        if (!homeId) return;
+        const uid = this._currentUserId();
+        const list = this._readQueue(this._PENDING_UPDATE_KEY);
+        if (!list.length) return;
+        const remaining = [];
+        for (const entry of list) {
+            if (!entry || entry.uid !== uid || entry.homeId !== String(homeId)) {
+                remaining.push(entry);
+                continue;
+            }
+            const ok = await this.updateDevice(homeId, entry.deviceId, entry.updates);
+            if (!ok) remaining.push(entry);
+        }
+        this._writeQueue(this._PENDING_UPDATE_KEY, remaining);
     },
 
     /**
@@ -449,7 +534,9 @@ const DeviceService = {
 
         try {
             const deviceRef = await this._resolveDeviceRef(homeId, targetCleanId);
-            await deviceRef.set(updates, { merge: true });
+            // update() intentionally fails if a stale page targets a deleted
+            // device; set(..., merge) previously resurrected removed devices.
+            await deviceRef.update(updates);
             if (window.DEBUG) console.log(`[DeviceService] ✅ Successfully updated device ${targetCleanId} in Firebase`);
             return true;
         } catch (error) {

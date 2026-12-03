@@ -22,7 +22,17 @@ const Auth = {
     initialized: false,
     _initPromise: null,  // Track ongoing init to prevent race conditions
     authStateResolved: false,  // True once initial auth state is determined
-    _authReadyResolve: null,   // Promise resolver for auth ready state
+    _authReadyWaiters: new Set(), // All concurrent callers waiting for initial auth state
+
+    _markAuthReady() {
+        if (!this.authStateResolved) {
+            this.authStateResolved = true;
+        }
+        this._authReadyWaiters.forEach(resolve => {
+            try { resolve(); } catch (e) { /* a waiter cannot block the others */ }
+        });
+        this._authReadyWaiters.clear();
+    },
 
     /**
      * Initialize Firebase
@@ -42,8 +52,8 @@ const Auth = {
             await this._initPromise;
         } catch (error) {
             console.error('[Auth] Init failed with error:', error);
-            // Don't throw - allow the app to continue in degraded mode
-            // The safety checks in auth methods will return friendly errors
+            this.initialized = false;
+            throw error;
         } finally {
             this._initPromise = null;
         }
@@ -58,12 +68,8 @@ const Auth = {
             console.warn('[Auth] Running on file:// protocol - Firebase skipped to prevent errors.');
             console.warn('[Auth] Please use "start_server.bat" for full functionality.');
             // Mock auth state resolved to allow app to load in offline mode
-            this.authStateResolved = true;
             this.initialized = true; // Mark as initialized (offline mode)
-            if (this._authReadyResolve) {
-                this._authReadyResolve();
-                this._authReadyResolve = null;
-            }
+            this._markAuthReady();
             return;
         }
 
@@ -75,14 +81,7 @@ const Auth = {
             // Previously this used dynamic import() to load ES modules, which conflicts
             // with the compat scripts and causes double-initialization / ghost loading.
             if (typeof firebase === 'undefined') {
-                console.error('[Auth] Firebase compat SDK not loaded. Ensure firebase-app-compat.js is included.');
-                this.authStateResolved = true;
-                this.initialized = true;
-                if (this._authReadyResolve) {
-                    this._authReadyResolve();
-                    this._authReadyResolve = null;
-                }
-                return;
+                throw new Error('Firebase compat SDK not loaded');
             }
 
             // Initialize Firebase app (compat API) - only if not already initialized
@@ -121,13 +120,8 @@ const Auth = {
 
                 // Mark auth state as resolved on first callback
                 if (!this.authStateResolved) {
-                    this.authStateResolved = true;
                     console.log('[Auth] Auth state resolved');
-                    // Resolve any waiting promises
-                    if (this._authReadyResolve) {
-                        this._authReadyResolve();
-                        this._authReadyResolve = null;
-                    }
+                    this._markAuthReady();
                 }
 
                 this._onAuthStateChange(user);
@@ -143,13 +137,7 @@ const Auth = {
                 message: error.message,
                 stack: error.stack
             });
-            // CRITICAL: Don't leave the app stuck - resolve auth state even on error
-            this.authStateResolved = true;
-            this.initialized = true;
-            if (this._authReadyResolve) {
-                this._authReadyResolve();
-                this._authReadyResolve = null;
-            }
+            this.initialized = false;
             throw error;
         }
     },
@@ -290,6 +278,17 @@ const Auth = {
     },
 
     /**
+     * Hard startup barrier for protected pages. Resolves only after Firebase
+     * has delivered its first auth-state callback, then returns the confirmed
+     * user (or null). The auth-state handler owns redirects; callers must stop
+     * page initialization immediately when this returns null.
+     */
+    async requireUser() {
+        await this.waitForAuthReady();
+        return this.getUser() || null;
+    },
+
+    /**
      * Wait for auth state to be determined (non-polling)
      * Returns immediately if auth state is already known
      * @returns {Promise<void>}
@@ -307,9 +306,7 @@ const Auth = {
 
         // If still not resolved, wait for the callback
         if (!this.authStateResolved) {
-            return new Promise(resolve => {
-                this._authReadyResolve = resolve;
-            });
+            return new Promise(resolve => this._authReadyWaiters.add(resolve));
         }
     },
 
@@ -347,15 +344,26 @@ const Auth = {
      * Redirect to main app
      */
     _redirectToApp() {
+        let target = 'index.html';
+        try {
+            const saved = sessionStorage.getItem('zaylo-auth-return-to');
+            if (saved) {
+                const parsed = new URL(saved, window.location.origin);
+                if (parsed.origin === window.location.origin && !parsed.pathname.includes('auth.html')) {
+                    target = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+                }
+                sessionStorage.removeItem('zaylo-auth-return-to');
+            }
+        } catch (e) { /* use dashboard fallback */ }
         // Animate out the card before redirect
         const card = document.querySelector('.auth-card');
         if (card) {
             card.style.animation = 'scaleIn 0.4s var(--spring) reverse forwards';
             setTimeout(() => {
-                window.location.href = 'index.html';
+                window.location.href = target;
             }, 400);
         } else {
-            window.location.href = 'index.html';
+            window.location.href = target;
         }
     },
 
@@ -363,6 +371,10 @@ const Auth = {
      * Redirect to auth page
      */
     _redirectToAuth() {
+        try {
+            const returnTo = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+            sessionStorage.setItem('zaylo-auth-return-to', returnTo);
+        } catch (e) { /* session storage unavailable */ }
         window.location.href = 'auth.html';
     },
 

@@ -13,7 +13,7 @@
     })();
   </script>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
@@ -35,7 +35,7 @@
     rel="stylesheet">
 
   <!-- Styles -->
-  <link rel="stylesheet" href="styles.css?v=412.2">
+  <link rel="stylesheet" href="styles.css?v=2.8.7">
 
   <style>
     /* ============================================
@@ -343,6 +343,7 @@
     .auth-tab {
       flex: 1;
       padding: 11px 12px;
+      min-height: 46px;
       background: transparent;
       border: none;
       font-family: var(--font-family);
@@ -354,6 +355,9 @@
       z-index: 1;
       transition: color 0.3s ease, transform 0.2s var(--spring);
       text-align: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       -webkit-tap-highlight-color: transparent;
     }
     .auth-tab.active {
@@ -505,14 +509,16 @@
     /* Password visibility toggles */
     .input-toggle {
       position: absolute;
-      right: 10px;
-      top: 12px;
+      right: 4px;
+      top: 5px;
+      width: 46px;
+      height: 46px;
       background: none;
       border: none;
       color: var(--text-tertiary);
       cursor: pointer;
-      padding: 6px;
-      border-radius: var(--radius-sm);
+      padding: 0;
+      border-radius: var(--radius-md);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -641,6 +647,7 @@
     .submit-btn {
       width: 100%;
       padding: 15px 20px;
+      min-height: 50px;
       background: var(--accent-gradient-vibrant);
       background-size: 200% auto;
       border: none;
@@ -724,7 +731,10 @@
       font-weight: 600;
       transition: color 0.2s ease, transform 0.2s ease;
       -webkit-tap-highlight-color: transparent;
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      min-height: 46px;
+      padding: 0 4px;
     }
     @media (hover: hover) {
       .forgot-link:hover { color: var(--accent-light); }
@@ -749,6 +759,7 @@
       justify-content: center;
       gap: 6px;
       margin-top: 12px;
+      min-height: 46px;
       color: var(--text-tertiary);
       text-decoration: none;
       font-size: 13.5px;
@@ -773,6 +784,12 @@
       font-size: 13.5px;
       color: var(--text-tertiary);
       animation: footerReveal 0.5s ease 0.8s both;
+      min-height: 48px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 4px;
     }
     .auth-footer.hidden {
       display: none !important;
@@ -786,7 +803,10 @@
       text-decoration: none;
       font-weight: 700;
       transition: color 0.2s ease, transform 0.2s ease;
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      min-height: 48px;
+      padding: 0 2px;
     }
     @media (hover: hover) {
       .auth-footer a:hover { color: white; }
@@ -879,8 +899,8 @@
       top: max(16px, env(safe-area-inset-top, 16px));
       right: 16px;
       z-index: 100;
-      width: 40px;
-      height: 40px;
+      width: 44px;
+      height: 44px;
       background: var(--bg-glass-strong);
       border: 1px solid var(--border-glass-strong);
       border-radius: var(--radius-md);
@@ -903,6 +923,19 @@
     .theme-toggle:active {
       transform: scale(0.9);
       transition: transform 0.08s var(--premium-ease);
+    }
+
+    #themeIcon {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-primary);
+    }
+
+    #themeIcon svg {
+      width: 20px;
+      height: 20px;
+      stroke: currentColor;
     }
 
     /* Attribution Badge */
@@ -928,6 +961,29 @@
         transition-duration: 0.01ms !important;
       }
     }
+
+    @media (max-width: 480px) {
+      .ambient-orb,
+      .perspective-grid {
+        animation: none !important;
+        will-change: auto;
+      }
+
+      .ambient-orb {
+        opacity: 0.1;
+        filter: blur(120px);
+      }
+
+      .auth-card {
+        border-radius: 22px;
+      }
+
+      /* iOS Safari zooms focused fields below 16px, which shifts this fixed
+         authentication layout and can hide the submit action. */
+      .input-wrapper input {
+        font-size: 16px;
+      }
+    }
   </style>
 </head>
 
@@ -941,7 +997,7 @@
 
   <!-- Theme Toggler -->
   <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
-    <span id="themeIcon">🌙</span>
+    <span id="themeIcon" aria-hidden="true"></span>
   </button>
 
   <div class="auth-container">
@@ -996,10 +1052,10 @@
         <!-- Auth Navigation Tabs -->
         <div class="auth-tabs" id="authTabs" role="tablist" aria-label="Authentication method">
           <div class="tab-indicator" id="tabIndicator"></div>
-          <button class="auth-tab active" data-tab="signin" role="tab" aria-selected="true" aria-controls="signinForm">
+          <button id="signinTab" class="auth-tab active" data-tab="signin" role="tab" tabindex="0" aria-selected="true" aria-controls="signinForm">
             Sign In
           </button>
-          <button class="auth-tab" data-tab="signup" role="tab" aria-selected="false" aria-controls="signupForm">
+          <button id="signupTab" class="auth-tab" data-tab="signup" role="tab" tabindex="-1" aria-selected="false" aria-controls="signupForm">
             Create Account
           </button>
         </div>
@@ -1018,7 +1074,7 @@
           </div>
 
           <!-- 1. Sign In Form -->
-          <form class="auth-form active" id="signinForm" novalidate>
+          <form class="auth-form active" id="signinForm" role="tabpanel" aria-labelledby="signinTab" aria-hidden="false" novalidate>
             <div class="input-wrapper">
               <span class="input-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -1067,7 +1123,7 @@
           </form>
 
           <!-- 2. Sign Up Form -->
-          <form class="auth-form" id="signupForm" novalidate>
+          <form class="auth-form" id="signupForm" role="tabpanel" aria-labelledby="signupTab" aria-hidden="true" inert novalidate>
             <div class="input-wrapper">
               <span class="input-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -1140,7 +1196,7 @@
           </form>
 
           <!-- 3. Forgot Password Form -->
-          <form class="auth-form" id="forgotForm" novalidate>
+          <form class="auth-form" id="forgotForm" aria-hidden="true" inert novalidate>
             <p class="forgot-desc">
               Enter your email address and we'll send you a link to reset your password.
             </p>
@@ -1177,7 +1233,7 @@
           </form>
 
           <!-- 4. Pre-rendered Reset Success View -->
-          <div class="auth-form" id="successSlide">
+          <div class="auth-form" id="successSlide" aria-hidden="true" inert>
             <div class="success-view">
               <div class="success-checkmark">
                 <svg viewBox="0 0 24 24">
@@ -1212,8 +1268,8 @@
   <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics-compat.js"></script>
 
   <!-- App configurations -->
-  <script src="app.js?v=411.0"></script>
-  <script src="auth.js?v=411.0"></script>
+  <script src="app.js?v=2.8.7"></script>
+  <script src="auth.js?v=2.8.7"></script>
 
   <script>
     // ============================================
@@ -1346,6 +1402,15 @@
           authFooter.style.display = 'none';
         }
 
+        allForms.forEach(form => {
+          const active = form.classList.contains('active');
+          form.inert = !active;
+          form.setAttribute('aria-hidden', active ? 'false' : 'true');
+        });
+        tabs.forEach(tab => {
+          tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+        });
+
         // Adjust card height dynamically for the new active view
         requestAnimationFrame(updateFormContainerHeight);
       }
@@ -1417,6 +1482,15 @@
       tabs.forEach(tab => {
         tab.addEventListener('click', () => {
           switchView(tab.dataset.tab);
+        });
+        tab.addEventListener('keydown', event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const current = Array.from(tabs).indexOf(tab);
+          let next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+            (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          tabs[next].focus();
+          switchView(tabs[next].dataset.tab);
         });
       });
 
@@ -1680,14 +1754,16 @@
       // ============================================
 
       document.addEventListener('DOMContentLoaded', () => {
+        const moonIcon = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+        const sunIcon = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>';
         // Set initial theme toggle
         const theme = Theme.get();
-        themeIcon.textContent = theme === 'dark' ? '🌙' : '☀️';
+        themeIcon.innerHTML = theme === 'dark' ? moonIcon : sunIcon;
 
         themeToggle?.addEventListener('click', () => {
           Haptic.light();
           const newTheme = Theme.toggle();
-          themeIcon.textContent = newTheme === 'dark' ? '🌙' : '☀️';
+          themeIcon.innerHTML = newTheme === 'dark' ? moonIcon : sunIcon;
         });
 
         // Add transitionend listener to release height to auto
@@ -1705,7 +1781,7 @@
 
         // Register Service Worker
         if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.register('./sw.js?v=432')
+          navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
             .then(reg => console.log('[PWA] Service Worker running:', reg.scope))
             .catch(err => console.warn('[PWA] SW registration failed:', err));
         }

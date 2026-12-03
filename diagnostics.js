@@ -19,6 +19,16 @@ const DiagState = {
 // Initialization
 // ============================================
 document.addEventListener('DOMContentLoaded', async () => {
+    // Do not initialize developer tooling or touch MQTT until Firebase has
+    // positively confirmed an authenticated session.
+    let authenticatedUser = null;
+    try {
+        authenticatedUser = await Auth.requireUser();
+    } catch (e) {
+        return;
+    }
+    if (!authenticatedUser) return;
+
     window.scrollTo(0, 1);
     
     const urlParams = new URLSearchParams(window.location.search);
@@ -58,17 +68,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Init Action Buttons
     initActionButtons();
 
-    try {
-        await Auth.waitForAuthReady();
-        if (!Auth.user) {
-            window.location.href = 'auth.html';
-            return;
-        }
-        connectMQTT();
-    } catch (e) {
-        console.error('[Diag] Initialization error', e);
-        setText('val-connStatus', 'Auth error');
-    }
+    await connectMQTT();
 });
 
 // ============================================
@@ -234,22 +234,32 @@ function initActionButtons() {
         }
 
         const isStepper = DiagState.lastPayload?.deviceType === 'stepper';
+        let sent = false;
         if (isStepper) {
-            const sunsetOffset = parseInt(document.getElementById('input-sunsetOffset')?.value || 0);
-            const stallSens = parseInt(document.getElementById('input-stallSensitivity')?.value || 1); // 0 Low, 1 Med, 2 High
-            
-            // Map fake stall sensitivity to existing parameter (stepperRelaxSteps or similar)
-            // Just submitting standard config for now to simulate the advanced save
-            MQTTClient.publishConfig(DiagState.deviceId, {
+            const rawOffset = Number(document.getElementById('input-sunsetOffset')?.value);
+            if (!Number.isFinite(rawOffset) || rawOffset < -120 || rawOffset > 120) {
+                Toast.error('Sunset offset must be between -120 and 120 minutes');
+                return;
+            }
+            const sunsetOffset = Math.round(rawOffset / 5) * 5;
+            sent = MQTTClient.publishConfig(DiagState.deviceId, {
                 config: { sunsetOffset: sunsetOffset }
-            });
+            }, { queue: false, localFallback: false });
         } else {
-            const nightLockTimeout = parseInt(document.getElementById('input-nightLockTimeout')?.value || 15);
-            MQTTClient.publishControl(DiagState.deviceId, {
+            const nightLockTimeout = Number(document.getElementById('input-nightLockTimeout')?.value);
+            if (!Number.isInteger(nightLockTimeout) || nightLockTimeout < 1 || nightLockTimeout > 1440) {
+                Toast.error('Night lock timeout must be between 1 and 1440 minutes');
+                return;
+            }
+            sent = MQTTClient.publishControl(DiagState.deviceId, {
                 manualTimeout: nightLockTimeout * 60
-            });
+            }, { queue: false, localFallback: false });
         }
-        Toast.success('Advanced settings saved');
+        if (sent) {
+            Toast.info('Adjustment sent; verify the updated value in fresh device telemetry');
+        } else {
+            Toast.error('Adjustment could not be sent');
+        }
     });
 }
 
@@ -387,8 +397,8 @@ function analyzeDiagnostics() {
 
     let resultHtml = '';
     if (issues.length === 0) {
-        resultHtml = `<div style="color: var(--success); margin-bottom: 8px; font-weight: 500; font-size: 15px;">&#10003; Diagnostic Complete: System is 100% Healthy</div>
-        <div style="color: var(--text-secondary); line-height: 1.5; margin-bottom: 15px;">We ran an extensive deep-scan of the telemetry. All parameters including network latency, motor stress, heat, and memory fragmentation are in their optimal bands. Excellent stability expected!</div>`;
+        resultHtml = `<div style="color: var(--success); margin-bottom: 8px; font-weight: 500; font-size: 15px;">&#10003; Diagnostic complete: no issues detected in available telemetry</div>
+        <div style="color: var(--text-secondary); line-height: 1.5; margin-bottom: 15px;">This check evaluates only the values reported by the device. It does not replace physical inspection, functional testing, or hardware validation.</div>`;
         if (info.length > 0) {
             resultHtml += info.map(i => `<div style="padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.03); margin-bottom: 8px; font-size: 13px; color: var(--text-secondary); border-left: 3px solid var(--success);">${i}</div>`).join('');
         }
@@ -663,73 +673,32 @@ async function connectMQTT() {
         MQTTClient.reconnectDelay = 1000;
         MQTTClient.initVisibilityHandler();
 
-        MQTTClient.on('onConnect', () => {
-            console.log('[Diag] MQTT connected');
+        MQTTClient.on('onMessage', (topic, rawPayload, meta = {}) => {
+            const diagTopic = `lumibot/${DiagState.deviceId.toUpperCase()}/diagnostics`;
+            if (topic !== diagTopic || meta.source !== 'mqtt' || meta.retained === true) return;
+            let payload = rawPayload;
+            try { if (typeof payload === 'string') payload = JSON.parse(payload); } catch (e) { return; }
+            if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return;
+            DiagState.messageCount++;
+            setText('val-msgCount', DiagState.messageCount);
+            DiagState.lastPayload = payload;
+            DiagState.lastUpdateTime = Date.now();
             DiagState.connected = true;
             updateStatusBadge(true);
-            setText('val-connStatus', 'Connected');
+            setText('val-connStatus', 'Device online');
+            updateDiagnosticsUI(payload);
+            resetAutoRefresh();
+        });
+
+        MQTTClient.on('onConnect', () => {
+            console.log('[Diag] MQTT connected');
+            DiagState.connected = false;
+            updateStatusBadge(undefined);
+            setText('val-connStatus', 'Waiting for device');
 
             // Subscribe to device state topics (lumibot/{id}/state, availability)
             MQTTClient.subscribeDevice(DiagState.deviceId);
             
-            // Subscribe to diagnostics topic via raw Paho client
-            // MQTTClient has no generic subscribe() — only subscribeDevice()
-            // which only handles lumibot/{id}/state and availability
-            const diagTopic = `lumibot/${DiagState.deviceId.toUpperCase()}/diagnostics`;
-            try {
-                if (MQTTClient.client && MQTTClient.client.isConnected()) {
-                    MQTTClient.client.subscribe(diagTopic, { qos: 0 });
-                    console.log('[Diag] Subscribed to:', diagTopic);
-                }
-            } catch(e) {
-                console.warn('[Diag] Subscribe error:', e);
-            }
-
-            // CRITICAL: Wrap the Paho client's onMessageArrived to intercept 
-            // diagnostics messages BEFORE MQTTClient._onMessageArrived filters them out.
-            // The filter in mqtt.js line 596-597 rejects ALL non-lumibot state/availability topics.
-            const originalHandler = MQTTClient.client.onMessageArrived;
-            MQTTClient.client.onMessageArrived = function(message) {
-                const topic = message.destinationName;
-                
-                // Check if this is a diagnostics message for our device
-                if (topic === diagTopic ||
-                    topic === `lumibot/${DiagState.deviceId.toUpperCase()}/state`) {
-                    try {
-                        const payload = JSON.parse(message.payloadString);
-                        DiagState.messageCount++;
-                        setText('val-msgCount', DiagState.messageCount);
-                        
-                        console.log('[Diag] Message on', topic, '— keys:', Object.keys(payload).join(', '));
-                        
-                        // Check for diagnostics payload (has system, wifi, mqtt, etc.)
-                        const isDiag = payload.system || payload.diagVersion || payload.wifi ||
-                                       payload.mqtt || payload.light || payload.radar ||
-                                       payload.stateMachine || payload.automation;
-                        
-                        if (isDiag) {
-                            console.log('[Diag] ✅ Diagnostics payload received!');
-                            DiagState.lastPayload = payload;
-                            DiagState.lastUpdateTime = Date.now();
-                            updateDiagnosticsUI(payload);
-                            resetAutoRefresh();
-                        }
-                        
-                        // Update online status from state messages
-                        if (payload._online !== undefined) {
-                            updateStatusBadge(payload._online);
-                        }
-                    } catch (e) {
-                        console.error('[Diag] Parse error:', e);
-                    }
-                }
-                
-                // Always call original handler so MQTTClient state/availability still works
-                if (originalHandler) {
-                    originalHandler.call(MQTTClient.client, message);
-                }
-            };
-
             // Request diagnostics after connection settles
             setTimeout(() => {
                 MQTTClient.publishControl(DiagState.deviceId, { command: 'diagnostics' });
@@ -748,9 +717,12 @@ async function connectMQTT() {
 
         // Also listen to StateStore for online/offline status
         if (typeof StateStore !== 'undefined') {
-            StateStore.subscribe(DiagState.deviceId, (state) => {
+            StateStore.subscribe(DiagState.deviceId, (state, meta = {}) => {
                 if (!state) return;
-                if (state._online !== undefined) updateStatusBadge(state._online);
+                if (meta.source === 'mqtt' && meta.messageType === 'state' && meta.retained !== true) {
+                    DiagState.connected = true;
+                    updateStatusBadge(state._online !== false);
+                }
             });
         }
 
@@ -993,11 +965,30 @@ function updateSignalBars(rssi) {
 // ── MQTT ────────────────────────────────────
 function updateMQTTSection(diag) {
     const mqtt = diag.mqtt || {};
+    const stateLabels = {
+        '-4': 'Connection timeout',
+        '-3': 'Connection lost',
+        '-2': 'TCP connection failed',
+        '-1': 'Disconnected',
+        '0': 'Connected',
+        '1': 'Unsupported MQTT protocol',
+        '2': 'Client ID rejected',
+        '3': 'Broker unavailable',
+        '4': 'Credentials rejected',
+        '5': 'Not authorized'
+    };
     
     setStatusBadge('val-mqttStatus', mqtt.connected, mqtt.connected ? 'Connected' : 'Disconnected');
     setText('val-mqttBroker', mqtt.broker || '--');
     setText('val-mqttPort', mqtt.port || '--');
     setText('val-mqttReconnects', mqtt.reconnectCount || 0);
+    const lastState = Number(mqtt.lastConnectionState);
+    setText('val-mqttLastState', Number.isFinite(lastState)
+        ? `${stateLabels[String(lastState)] || 'Unknown'} (${lastState})`
+        : '--');
+    const bufferKnown = typeof mqtt.packetBufferReady === 'boolean';
+    setStatusBadge('val-mqttBuffer', mqtt.packetBufferReady === true,
+        bufferKnown ? (mqtt.packetBufferReady ? 'Ready' : 'Allocation failed') : 'Unknown');
     setText('val-pubSuccess', mqtt.publishSuccess || 0);
     setText('val-pubFail', mqtt.publishFail || 0);
 

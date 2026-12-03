@@ -32,10 +32,64 @@ const DeviceState = {
     currentTimerType: null      // 'motion' or 'manual' - track which timer is active
 };
 
+let deviceHomeReady = null;
+let deviceCloudUnsubscribe = null;
+let cloudRetryListenerInstalled = false;
+let deviceListCacheTimer = null;
+let pendingDeviceListState = null;
+
+function scheduleDeviceListStateCache(state) {
+    pendingDeviceListState = state;
+    if (deviceListCacheTimer) return;
+    deviceListCacheTimer = setTimeout(() => {
+        deviceListCacheTimer = null;
+        if (pendingDeviceListState) {
+            DeviceList.update(DeviceState.deviceId, { state: pendingDeviceListState });
+            pendingDeviceListState = null;
+        }
+    }, 750);
+}
+
+async function resolveDeviceHome(authenticatedUser) {
+    const user = authenticatedUser || await Auth.requireUser();
+    if (!user) throw new Error('Authentication is required for cloud sync');
+    if (typeof HomeService === 'undefined') throw new Error('Home service is unavailable');
+
+    await HomeService.init();
+    const homeId = await HomeService.getActiveHome(user.uid);
+    if (!homeId) throw new Error('No active home is available');
+
+    window.activeHomeId = homeId;
+    DeviceList.setHome(homeId);
+    await DeviceService.init();
+    await Promise.allSettled([
+        DeviceService.flushPendingRegistrations(homeId),
+        DeviceService.flushPendingUpdates(homeId)
+    ]);
+    return homeId;
+}
+
+function disableRemovedDeviceControls() {
+    document.querySelectorAll('button, input, select, textarea').forEach(control => {
+        control.disabled = true;
+        control.setAttribute('aria-disabled', 'true');
+    });
+}
+
 // ============================================
 // Initialize
 // ============================================
 async function init() {
+    // Protected-page barrier: unauthenticated visitors are redirected by Auth
+    // and must not initialize controls, cloud context, or MQTT in the meantime.
+    let authenticatedUser = null;
+    try {
+        authenticatedUser = await Auth.requireUser();
+    } catch (e) {
+        return false;
+    }
+    if (!authenticatedUser) return false;
+
     // Get device ID from URL
     const params = Utils.getQueryParams();
     // CRITICAL: Always normalize to uppercase to match firmware behavior
@@ -64,7 +118,12 @@ async function init() {
     const cachedDevice = DeviceList.get(DeviceState.deviceId);
     if (cachedDevice && cachedDevice.state) {
         if (window.DEBUG) console.debug('[Device] ⚡ Found cached state, rendering immediately:', cachedDevice.state);
-        DeviceState.state = cachedDevice.state;
+        DeviceState.state = {
+            ...cachedDevice.state,
+            _online: undefined,
+            _cacheIncomplete: true
+        };
+        delete DeviceState.state._lastLiveStateAt;
         DeviceState.initialLoadComplete = true; // Mark as ready so updateUI works
         updateUI(DeviceState.state);
         hideInitialLoader();
@@ -78,27 +137,31 @@ async function init() {
     setupSettingHandlers();
     setupSleepHandlers();
 
-    // Resolve active home BEFORE any Firebase operations
-    try {
-        if (typeof HomeService !== 'undefined' && Auth.getUser()) {
-            await HomeService.init();
-            const homeId = await HomeService.getActiveHome(Auth.getUser().uid);
-            DeviceList.setHome(homeId);
-        }
-    } catch (e) {
-        console.error('[Device] HomeService init failed:', e);
+    // Authentication is already confirmed. Home resolution and MQTT may now
+    // proceed in parallel; cloud reads/writes still wait for the home context.
+    deviceHomeReady = resolveDeviceHome(authenticatedUser);
+    if (!cloudRetryListenerInstalled) {
+        window.addEventListener('online', () => {
+            Promise.resolve(deviceHomeReady)
+                .then(homeId => DeviceService.flushPendingUpdates(homeId))
+                .catch(() => {});
+        });
+        cloudRetryListenerInstalled = true;
     }
-
-    // Connect to MQTT (non-blocking)
-    await connectMQTT();
+    const mqttReady = connectMQTT();
+    let homeId = null;
+    try {
+        homeId = await deviceHomeReady;
+        loadFirebaseDataAsync(homeId);
+    } catch (e) {
+        console.error('[Device] Cloud context unavailable:', e);
+    }
+    await mqttReady;
 
     // NEW: Subscribe to Firebase Metadata Updates (Name changes, etc)
-    if (Auth.getUser() && window.DeviceService && typeof DeviceService.subscribeToDevice === 'function') {
+    if (homeId && window.DeviceService && typeof DeviceService.subscribeToDevice === 'function') {
         try {
-            await DeviceService.init();
-            const homeId = window.activeHomeId;
-            if (!homeId) { console.warn('[Device] No activeHomeId, skipping Firebase subscription'); return; }
-            DeviceService.subscribeToDevice(homeId, DeviceState.deviceId, (deviceData) => {
+            deviceCloudUnsubscribe = await DeviceService.subscribeToDevice(homeId, DeviceState.deviceId, (deviceData) => {
                 if (deviceData) {
                     if (window.DEBUG) console.debug('[Device] Real-time metadata update from Firebase:', deviceData);
                     // Update header title if name changed
@@ -125,6 +188,12 @@ async function init() {
                 } else {
                     console.warn('[Device] Device deleted from Firebase while viewing!');
                     Toast.error('Device removed');
+                    disableRemovedDeviceControls();
+                    if (deviceCloudUnsubscribe) {
+                        deviceCloudUnsubscribe();
+                        deviceCloudUnsubscribe = null;
+                    }
+                    setTimeout(() => { window.location.href = 'index.html'; }, 1500);
                 }
             });
         } catch (e) {
@@ -206,8 +275,9 @@ async function connectMQTT() {
             // Ensure we can render if we haven't already
             DeviceState.initialLoadComplete = true;
 
-            // Update status badge only - show online status even before full state is received
-            updateStatusBadge(true, false);
+            // Broker connectivity is not device connectivity. Keep the device in
+            // a checking state until a fresh, non-retained state packet arrives.
+            updateStatusBadge(undefined, false);
 
             // CRITICAL: Request current device state after subscribing
             // This ensures we get the current mode/light state even if device hasn't published recently
@@ -236,11 +306,16 @@ async function connectMQTT() {
                     // Offline check after retrying
                     setTimeout(() => {
                         const state = MQTTClient.getDeviceState(DeviceState.deviceId);
-                        if (!state || state._online === undefined) {
+                        if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
                             console.log(`[Device] Device timeout: ${DeviceState.deviceId}. Marking as Offline.`);
                             const offlineState = state ? { ...state, _online: false } : { _online: false };
                             MQTTClient.deviceStates.set(DeviceState.deviceId, offlineState);
-                            if (typeof StateStore !== 'undefined') StateStore.update(DeviceState.deviceId, offlineState);
+                            if (typeof StateStore !== 'undefined') {
+                                StateStore.update(DeviceState.deviceId, offlineState, {
+                                    source: 'connectivity-timeout',
+                                    fields: ['_online']
+                                });
+                            }
                             updateStatusBadge(false, false);
                         }
                     }, 2000);
@@ -257,7 +332,7 @@ async function connectMQTT() {
         });
 
         // Use Centralized StateStore instead of raw MQTT callbacks
-        StateStore.subscribe(DeviceState.deviceId, (state) => {
+        StateStore.subscribe(DeviceState.deviceId, (state, meta = {}) => {
             if (!state) return;
 
             // Preserve legacy DeviceState.state reference for existing UI components that read from it
@@ -271,63 +346,105 @@ async function connectMQTT() {
             // Always hide loader when we get state
             hideInitialLoader();
 
-            // Pass incoming mode to updateUI for accurate race condition detection
-            updateUI(DeviceState.state, state.mode);
+            // Only live MQTT state can confirm an optimistic mode operation.
+            // Local/cache/Firebase updates must never clear pendingModeChange.
+            const isLiveMqttState = meta.source === 'mqtt' &&
+                meta.messageType === 'state' &&
+                meta.retained !== true;
+            updateUI(DeviceState.state, isLiveMqttState ? state.mode : undefined);
 
             // PERSIST: Save critical state to DeviceList (Local Storage) for immediate load next time
             const stateToCache = {
                 light: state.light,
                 mode: state.mode,
-                _online: state._online,
+                _online: undefined,
+                _cacheIncomplete: true,
                 isSleeping: state.isSleeping,
+                sleepTrackingAvailable: state.sleepTrackingAvailable,
+                sleepStart: state.isSleeping ? (state.sleepStart || null) : null,
+                sleepHistory: normalizeSleepHistory(state.sleepHistory).slice(0, 14),
+                sleepHistoryRevision: state.sleepHistoryRevision,
+                sleepHistoryTombstones: normalizeSleepTombstones(state.sleepHistoryTombstones),
                 config: state.config
             };
-            DeviceList.update(DeviceState.deviceId, { state: stateToCache });
+            scheduleDeviceListStateCache(stateToCache);
 
             // SMART MERGE & FIREBASE SYNC:
             // The firmware sends sleepHistory (last 7 sessions only, with {s, e} keys)
             // We need to merge this with the full history in Firebase and auto-save if there's a new session.
-            if (state.sleepHistory || state.isSleeping !== undefined) {
-                const normalizedMqttHistory = normalizeSleepHistory(state.sleepHistory);
-                
-                // Get current Firebase history (if we loaded it)
-                const currentStoredState = StateStore.get(DeviceState.deviceId) || {};
-                const currentHistory = currentStoredState.sleepHistory || [];
+            const fields = Array.isArray(meta.fields) ? meta.fields : [];
+            const incomingState = meta.payload && typeof meta.payload === 'object'
+                ? meta.payload
+                : {};
+            const hasSleepPayload = isLiveMqttState &&
+                (fields.includes('sleepHistory') || fields.includes('isSleeping'));
+
+            if (hasSleepPayload) {
+                const normalizedMqttHistory = normalizeSleepHistory(incomingState.sleepHistory);
+                const previousState = meta.previousState || {};
+                const currentHistory = normalizeSleepHistory(previousState.sleepHistory);
+                const tombstones = normalizeSleepTombstones(
+                    previousState.sleepHistoryTombstones || state.sleepHistoryTombstones
+                );
                 
                 // Track if we had a persistent state change
                 let needsFirebaseSync = false;
                 const updates = {};
 
                 // Only merge if we actually have a newer session from MQTT
-                if (normalizedMqttHistory.length > 0) {
-                    const mergedHistory = mergeSleepHistory(currentHistory, normalizedMqttHistory);
+                if (fields.includes('sleepHistory')) {
+                    const mergedHistory = mergeSleepHistory(
+                        currentHistory,
+                        normalizedMqttHistory,
+                        tombstones
+                    );
                     
-                    // Simple and robust deep equality check to avoid infinite loops
+                    // Preserve older cloud sessions while accepting the device's
+                    // recent authoritative window. This reconciliation update is
+                    // tagged local so it cannot masquerade as confirmation.
                     if (JSON.stringify(mergedHistory) !== JSON.stringify(currentHistory)) {
                         updates.sleepHistory = mergedHistory;
                         needsFirebaseSync = true;
-                        // Update local store so we don't sync again immediately
-                        StateStore.update(DeviceState.deviceId, { sleepHistory: mergedHistory });
-                        // Also update legacy reference
-                        DeviceState.state.sleepHistory = mergedHistory;
+                    }
+                    if (JSON.stringify(mergedHistory) !== JSON.stringify(state.sleepHistory || [])) {
+                        StateStore.update(DeviceState.deviceId, { sleepHistory: mergedHistory }, {
+                            source: 'sleep-reconciliation'
+                        });
                         console.log('[Device] New/updated sleep session detected from device. Merged history.');
                     }
                 }
 
-                // If device physically entered or exited sleep mode, we should save that status
-                // But only if it differs from what we think Firebase knows.
-                if (state.isSleeping !== undefined && state.isSleeping !== currentStoredState._lastSyncedIsSleeping) {
-                    updates.isSleeping = state.isSleeping;
-                    updates.sleepStart = state.sleepStart || null;
-                    needsFirebaseSync = true;
-                    // Mark so we don't save repeatedly
-                    StateStore.update(DeviceState.deviceId, { _lastSyncedIsSleeping: state.isSleeping });
-                    console.log(`[Device] Device physical sleep state changed to ${state.isSleeping}`);
+                if (Number.isFinite(Number(incomingState.sleepHistoryRevision))) {
+                    updates.sleepHistoryRevision = Number(incomingState.sleepHistoryRevision);
                 }
 
-                if (needsFirebaseSync && Auth.getUser() && window.activeHomeId) {
-                    DeviceService.updateDevice(window.activeHomeId, DeviceState.deviceId, updates)
-                        .then(() => console.log('[Device] Auto-synced updated sleep data to Firebase'))
+                // If device physically entered or exited sleep mode, we should save that status
+                // But only if it differs from what we think Firebase knows.
+                if (fields.includes('isSleeping') &&
+                    incomingState.isSleeping !== previousState._lastSyncedIsSleeping) {
+                    updates.isSleeping = incomingState.isSleeping === true;
+                    updates.sleepStart = incomingState.isSleeping === true
+                        ? (Number(incomingState.sleepStart) || null)
+                        : null;
+                    needsFirebaseSync = true;
+                    console.log(`[Device] Device physical sleep state changed to ${incomingState.isSleeping}`);
+                }
+
+                if (needsFirebaseSync && !historyMutationPending) {
+                    Promise.resolve(deviceHomeReady)
+                        .then(homeId => DeviceService.updateDeviceReliably(homeId, DeviceState.deviceId, updates))
+                        .then(saved => {
+                            if (!saved) {
+                                console.warn('[Device] Firebase rejected the sleep data update');
+                                return;
+                            }
+                            if (Object.prototype.hasOwnProperty.call(updates, 'isSleeping')) {
+                                StateStore.update(DeviceState.deviceId, {
+                                    _lastSyncedIsSleeping: updates.isSleeping
+                                }, { source: 'cloud-sync' });
+                            }
+                            console.log('[Device] Auto-synced updated sleep data to Firebase');
+                        })
                         .catch(e => console.warn('[Device] Failed to auto-sync sleep data:', e));
                 }
             }
@@ -339,9 +456,6 @@ async function connectMQTT() {
 
         // Start MQTT connection immediately (don't wait for Firebase)
         const mqttPromise = MQTTClient.connect();
-
-        // Load Firebase data in parallel (non-blocking)
-        loadFirebaseDataAsync();
 
         // Wait for MQTT to connect (this is the critical path)
         // IMPROVEMENT: Race with a timeout so we don't block forever if network is slow
@@ -365,7 +479,7 @@ async function connectMQTT() {
  * Load persisted state from Firebase in the background (non-blocking)
  * This runs in parallel with MQTT connection for faster page load
  */
-async function loadFirebaseDataAsync() {
+async function loadFirebaseDataAsync(homeId) {
     try {
         // Initialize Firestore and wait for auth (in background)
         await DeviceService.init();
@@ -377,7 +491,8 @@ async function loadFirebaseDataAsync() {
         }
 
         if (window.DEBUG) console.debug('[Device] Loading persisted state from Firebase...');
-        const persistedDevice = await DeviceService.getDevice(window.activeHomeId, DeviceState.deviceId);
+        const resolvedHomeId = homeId || await deviceHomeReady;
+        const persistedDevice = await DeviceService.getDevice(resolvedHomeId, DeviceState.deviceId);
 
         if (!persistedDevice) {
             if (window.DEBUG) console.debug('[Device] No persisted state found in Firebase');
@@ -392,6 +507,8 @@ async function loadFirebaseDataAsync() {
         // FAILSAFE: Re-fetch the VERY LATEST state right before updating
         // This prevents race condition where MQTT update arrived while we were processing
         const latestState = DeviceState.state || {};
+        const hasLiveState = latestState._cacheIncomplete === false &&
+            Number(latestState._lastLiveStateAt) > 0;
 
         // Merge config: Deep merge so we keep both recent MQTT updates and persisted Firebase fields
         const mergedConfig = {
@@ -401,16 +518,25 @@ async function loadFirebaseDataAsync() {
 
         // Use Firebase sleep history if larger/better
         const mqttHistory = normalizeSleepHistory(latestState.sleepHistory);
-        const finalHistory = mergeSleepHistory(normalizedSleepHistory, mqttHistory);
+        const tombstones = normalizeSleepTombstones([
+            ...normalizeSleepTombstones(persistedDevice.sleepHistoryTombstones),
+            ...normalizeSleepTombstones(latestState.sleepHistoryTombstones)
+        ]);
+        const finalHistory = mergeSleepHistory(normalizedSleepHistory, mqttHistory, tombstones);
 
         // Push Firebase data into StateStore instead of DeviceState
         StateStore.update(DeviceState.deviceId, {
             config: mergedConfig,
             sleepHistory: finalHistory,
-            isSleeping: latestState.isSleeping ?? persistedDevice.isSleeping ?? false,
-            sleepStart: latestState.sleepStart ?? persistedDevice.sleepStart ?? null,
+            sleepHistoryTombstones: tombstones,
+            isSleeping: hasLiveState
+                ? (latestState.isSleeping === true)
+                : (persistedDevice.isSleeping ?? false),
+            sleepStart: hasLiveState
+                ? (latestState.isSleeping ? (latestState.sleepStart || null) : null)
+                : (persistedDevice.sleepStart ?? null),
             _lastSyncedIsSleeping: persistedDevice.isSleeping ?? false // Track what Firebase has
-        });
+        }, { source: 'firebase' });
 
         // Hide loader since we have data (even if MQTT isn't ready yet)
         hideInitialLoader();
@@ -418,9 +544,15 @@ async function loadFirebaseDataAsync() {
         // Save normalized data back to Firebase if needed
         const hadOldFormat = persistedDevice.sleepHistory?.some(e => e.s !== undefined || e.e !== undefined);
         const isMergedLarger = finalHistory.length > normalizedSleepHistory.length;
-        if (hadOldFormat || isMergedLarger) {
-            DeviceService.updateDevice(window.activeHomeId, DeviceState.deviceId, {
-                sleepHistory: finalHistory
+        const tombstonesChanged = JSON.stringify(tombstones) !==
+            JSON.stringify(normalizeSleepTombstones(persistedDevice.sleepHistoryTombstones));
+        if (hadOldFormat || isMergedLarger || tombstonesChanged ||
+            finalHistory.length !== normalizedSleepHistory.length) {
+            DeviceService.updateDeviceReliably(resolvedHomeId, DeviceState.deviceId, {
+                sleepHistory: finalHistory,
+                sleepHistoryTombstones: tombstones
+            }).then(saved => {
+                if (!saved) console.warn('[Device] Firebase rejected normalized sleep history');
             }).catch(e => console.warn('[Device] Failed to save normalized/merged data:', e));
         }
 
@@ -437,15 +569,43 @@ function normalizeSleepHistory(history) {
     if (!history || !Array.isArray(history)) return [];
     return history.map(entry => {
         if (!entry) return null;
-        // Handle {s, e} format from firmware/MQTT
-        if (entry.s !== undefined) {
-            return { start: entry.s, end: entry.e };
+        const rawStart = entry.s !== undefined ? entry.s : entry.start;
+        const rawEnd = entry.s !== undefined ? entry.e : entry.end;
+        const start = Number(rawStart);
+        const end = rawEnd === undefined || rawEnd === null || rawEnd === 0
+            ? null
+            : Number(rawEnd);
+        if (!Number.isFinite(start) || start <= 0) return null;
+        if (end !== null && (!Number.isFinite(end) || end <= start)) return null;
+        return { start, end };
+    }).filter(Boolean); // Keep active sessions (end may be null)
+}
+
+function normalizeSleepTombstones(tombstones) {
+    if (!Array.isArray(tombstones)) return [];
+    const unique = new Map();
+    tombstones.forEach(entry => {
+        const start = Number(typeof entry === 'object' && entry !== null ? entry.start : entry);
+        const deletedAt = Number(typeof entry === 'object' && entry !== null
+            ? entry.deletedAt
+            : 0);
+        if (!Number.isFinite(start) || start <= 0) return;
+        const existing = unique.get(start);
+        if (!existing || deletedAt > existing.deletedAt) {
+            unique.set(start, { start, deletedAt: Number.isFinite(deletedAt) ? deletedAt : 0 });
         }
-        // Handle {start, end} format
-        if (entry.start !== undefined) {
-            return { start: entry.start, end: entry.end };
-        }
-    }).filter(e => e && e.start); // Keep active sessions (end may be null/0)
+    });
+    return Array.from(unique.values())
+        .sort((a, b) => b.deletedAt - a.deletedAt)
+        .slice(0, 120);
+}
+
+function applySleepTombstones(history, tombstones) {
+    const deletedStarts = new Set(
+        normalizeSleepTombstones(tombstones).map(entry => Number(entry.start))
+    );
+    return normalizeSleepHistory(history)
+        .filter(session => !deletedStarts.has(Number(session.start)));
 }
 
 /**
@@ -454,17 +614,24 @@ function normalizeSleepHistory(history) {
  * @param {Array} historyB - Second history array (e.g. from MQTT)
  * @returns {Array} Merged and sorted history array
  */
-function mergeSleepHistory(historyA, historyB) {
+function mergeSleepHistory(historyA, historyB, tombstones = []) {
     const combined = [...(historyA || []), ...(historyB || [])];
     if (combined.length === 0) return [];
 
     // Deduplicate by start time using a Map
     const uniqueMap = new Map();
     combined.forEach(session => {
-        if (session && session.start) {
+        if (session && Number.isFinite(Number(session.start)) && Number(session.start) > 0) {
+            const start = Number(session.start);
+            const normalized = {
+                start,
+                end: session.end === null || session.end === undefined
+                    ? null
+                    : Number(session.end)
+            };
             // Keep the one with an end time if available, otherwise just keep it
-            if (!uniqueMap.has(session.start) || session.end) {
-                uniqueMap.set(session.start, session);
+            if (!uniqueMap.has(start) || normalized.end) {
+                uniqueMap.set(start, normalized);
             }
         }
     });
@@ -473,7 +640,7 @@ function mergeSleepHistory(historyA, historyB) {
     const merged = Array.from(uniqueMap.values());
     merged.sort((a, b) => b.start - a.start);
     
-    return merged;
+    return applySleepTombstones(merged, tombstones);
 }
 
 // ============================================
@@ -1057,6 +1224,27 @@ const radarControls = [
     { id: 'radarRangeSlider', valueId: 'radarRangeValue', key: 'maxDistance', label: value => `${value * 0.75} m` }
 ];
 
+function isRadarSettingValid(slider, value) {
+    return Number.isInteger(value) && value >= Number(slider.min) && value <= Number(slider.max);
+}
+
+function syncRadarControl({ id, valueId, label }, value) {
+    const slider = document.getElementById(id);
+    const valid = isRadarSettingValid(slider, value);
+    slider.disabled = !valid;
+    if (valid && slider.dataset.editing === 'true') return;
+    if (valid) slider.value = value;
+    document.getElementById(valueId).textContent = valid ? label(value) : '--';
+}
+
+function sendRadarSetting(key, value) {
+    const sent = DeviceState.deviceId && DeviceState.state?._online === true &&
+        MQTTClient.connected && MQTTClient.publishConfig(DeviceState.deviceId,
+            { [key]: value }, { queue: false, localFallback: false });
+    if (!sent) Toast.error('Radar setting could not be sent.');
+    return Boolean(sent);
+}
+
 function syncConfigUI(config) {
     // CRITICAL: Skip if config is empty - prevents showing defaults before device data arrives
     if (!config || typeof config !== 'object' || Object.keys(config).length === 0) {
@@ -1091,15 +1279,8 @@ function syncConfigUI(config) {
             ? (displayTimeout === 0 ? 'Off' : Utils.formatSecondsAsDuration(displayTimeout))
             : '--';
 
-    for (const { id, valueId, key, label } of radarControls) {
-        const slider = document.getElementById(id);
-        const value = config[key];
-        slider.disabled = !Number.isInteger(value);
-        if (slider.disabled) continue;
-        if (document.activeElement !== slider) {
-            slider.value = value;
-            document.getElementById(valueId).textContent = label(value);
-        }
+    for (const control of radarControls) {
+        syncRadarControl(control, config[control.key]);
     }
 
     // Hold sensitivity (lights-on only) - separate from entry sensitivity
@@ -1249,15 +1430,42 @@ function updateDayIdleTimes(state) {
 // ============================================
 // Sleep UI
 // ============================================
+let lastSleepRenderKey = null;
+
+function getSleepRenderKey(state) {
+    const history = normalizeSleepHistory(state.sleepHistory)
+        .map(session => `${session.start}:${session.end || 0}`);
+    const isSleeping = state.isSleeping === true;
+    return JSON.stringify({
+        history,
+        revision: state.sleepHistoryRevision ?? null,
+        isSleeping,
+        sleepStart: isSleeping ? (Number(state.sleepStart) || null) : null,
+        // Allow the active duration/graph to advance without rebuilding the
+        // entire sleep dashboard for every unrelated telemetry packet.
+        activeMinute: isSleeping ? Math.floor(Date.now() / 60000) : 0,
+        config: state.config || {}
+    });
+}
+
 function updateSleepUI(state) {
-    const history = state.sleepHistory || [];
+    const history = normalizeSleepHistory(state.sleepHistory);
     const isSleeping = state.isSleeping;
     const sleepStart = state.sleepStart;
     const config = state.config || {};
 
+    const renderKey = getSleepRenderKey(state);
+    if (renderKey === lastSleepRenderKey) {
+        if (isSleeping && sleepStart) {
+            updateSleepDisplay(Math.max(0, Math.floor(Date.now() / 1000) - sleepStart), config);
+        }
+        return;
+    }
+    lastSleepRenderKey = renderKey;
+
     // Update action button
     const actionBtn = document.getElementById('sleepActionBtn');
-    if (isSleeping) {
+    if (isSleeping && actionBtn) {
         actionBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg> End Sleep';
         actionBtn.classList.remove('btn-primary');
         actionBtn.classList.add('btn-secondary');
@@ -1268,7 +1476,7 @@ function updateSleepUI(state) {
             const duration = now - sleepStart;
             updateSleepDisplay(duration, config);
         }
-    } else {
+    } else if (actionBtn) {
         actionBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-moon"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg> Start Sleep';
         actionBtn.classList.remove('btn-secondary');
         actionBtn.classList.add('btn-primary');
@@ -2089,6 +2297,13 @@ function renderSleepGraph(history, activeSession) {
     }
 }
 
+function getVisibleSleepHistory(history) {
+    return (Array.isArray(history) ? history : [])
+        .map((session, sourceIndex) => ({ session, sourceIndex }))
+        .filter(({ session }) => session && session.start && session.end &&
+            !isNaN(session.end - session.start) && (session.end - session.start) >= 3600);
+}
+
 function renderSleepLogs(history) {
     const container = document.getElementById('logslist');
 
@@ -2103,8 +2318,7 @@ function renderSleepLogs(history) {
     }
 
     // Filter valid sessions (1 hour minimum for consistency)
-    const validHistory = history.filter(s => s && s.start && s.end &&
-        !isNaN(s.end - s.start) && (s.end - s.start) >= 3600);
+    const validHistory = getVisibleSleepHistory(history);
 
     if (validHistory.length === 0) {
         container.innerHTML = `
@@ -2116,7 +2330,7 @@ function renderSleepLogs(history) {
         return;
     }
 
-    container.innerHTML = validHistory.map((session, index) => {
+    container.innerHTML = validHistory.map(({ session, sourceIndex }) => {
         const date = new Date(session.start * 1000);
         const duration = session.end - session.start;
         const hours = Math.floor(duration / 3600);
@@ -2126,7 +2340,7 @@ function renderSleepLogs(history) {
         const endTime = new Date(session.end * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
         return `
-            <div class="log-entry" data-index="${index}" data-start="${session.start}" data-end="${session.end}">
+            <div class="log-entry" data-index="${sourceIndex}" data-start="${session.start}" data-end="${session.end}">
                 <div class="log-entry-content">
                     <div class="log-entry-info">
                         <div class="log-date">${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
@@ -2135,13 +2349,13 @@ function renderSleepLogs(history) {
                     <div class="log-entry-right">
                         <div class="log-duration">${hours}h ${mins}m</div>
                         <div class="log-entry-actions">
-                            <button class="log-action-btn edit" data-action="edit" data-index="${index}" title="Edit">
+                            <button class="log-action-btn edit" data-action="edit" data-index="${sourceIndex}" title="Edit">
                                 <svg viewBox="0 0 24 24">
                                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
                                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                                 </svg>
                             </button>
-                            <button class="log-action-btn delete" data-action="delete" data-index="${index}" title="Delete">
+                            <button class="log-action-btn delete" data-action="delete" data-index="${sourceIndex}" title="Delete">
                                 <svg viewBox="0 0 24 24">
                                     <polyline points="3 6 5 6 21 6"/>
                                     <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
@@ -2598,6 +2812,235 @@ let pendingModeChange = null;
 let modeChangeTimeout = null;
 const MODE_CHANGE_DEBOUNCE_MS = 200;
 const MODE_CHANGE_LOCK_MS = 2000; // Lock UI updates for 2s after mode change (increased from 1s)
+const DEVICE_CONFIRM_TIMEOUT_MS = 10000;
+let sleepTransitionPending = false;
+
+function createCommandId() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function publishAndWaitForFreshMessage(topic, publish, predicate, timeoutMs = 60000) {
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const finish = (error, value) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            MQTTClient.off('onMessage', onMessage);
+            error ? reject(error) : resolve(value);
+        };
+        const onMessage = (incomingTopic, rawPayload, meta = {}) => {
+            if (incomingTopic !== topic || meta.source !== 'mqtt' || meta.retained === true) return;
+            let data = rawPayload;
+            try {
+                if (typeof data === 'string') data = JSON.parse(data);
+            } catch (error) {
+                return;
+            }
+            try {
+                if (predicate(data, meta)) finish(null, data);
+            } catch (error) {
+                finish(error instanceof Error ? error : new Error(String(error)));
+            }
+        };
+        const timer = setTimeout(() => finish(new Error('Device acknowledgement timed out')), timeoutMs);
+        MQTTClient.on('onMessage', onMessage);
+        try {
+            if (publish() !== true) finish(new Error('Command could not be sent'));
+        } catch (error) {
+            finish(error);
+        }
+    });
+}
+
+function setSleepControlsBusy(busy) {
+    const actionBtn = document.getElementById('sleepActionBtn');
+    if (actionBtn) {
+        actionBtn.disabled = busy;
+        actionBtn.setAttribute('aria-busy', busy ? 'true' : 'false');
+    }
+    document.querySelectorAll('[data-mode="3"]').forEach(button => {
+        button.disabled = busy;
+        button.setAttribute('aria-busy', busy ? 'true' : 'false');
+    });
+}
+
+async function persistDeviceUpdates(updates) {
+    const homeId = await deviceHomeReady;
+    if (!Auth.getUser() || !homeId) throw new Error('Cloud context is unavailable');
+    const saved = await DeviceService.updateDeviceReliably(
+        homeId,
+        DeviceState.deviceId,
+        updates
+    );
+    if (!saved) throw new Error('Cloud sync failed');
+    return true;
+}
+
+async function requestSleepTransition(shouldSleep, exitMode = 0) {
+    if (sleepTransitionPending) {
+        Toast.warning('A sleep mode change is already in progress');
+        return false;
+    }
+
+    if (!MQTTClient.connected || !MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+        Toast.error('Device is offline. Sleep mode was not changed.');
+        if (typeof Haptic !== 'undefined') Haptic.error();
+        return false;
+    }
+
+    const currentState = StateStore.get(DeviceState.deviceId) || DeviceState.state || {};
+    if (currentState.isSleeping === shouldSleep &&
+        parseInt(currentState.mode, 10) === (shouldSleep ? 3 : exitMode)) {
+        return true;
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+    const expectedMode = shouldSleep ? 3 : exitMode;
+    const commandId = createCommandId();
+    const payload = shouldSleep
+        ? { sleep: true, sleepStart: now, mode: 3, lastUpdated: now, commandId }
+        : { sleep: false, sleepEnd: now, mode: expectedMode, lastUpdated: now, commandId };
+
+    sleepTransitionPending = true;
+    setSleepControlsBusy(true);
+    pendingModeChange = { mode: expectedMode, timestamp: Date.now(), confirmed: false };
+
+    try {
+        const confirmed = await MQTTClient.publishControlAndConfirm(
+            DeviceState.deviceId,
+            payload,
+            (state, meta) => {
+                const fields = Array.isArray(meta.fields) ? meta.fields : [];
+                return fields.includes('isSleeping') && fields.includes('mode') &&
+                    state.isSleeping === shouldSleep &&
+                    parseInt(state.mode, 10) === expectedMode &&
+                    (!shouldSleep || Number(state.sleepStart) > 0 ||
+                        state.sleepTrackingAvailable === false);
+            },
+            {
+                timeoutMs: DEVICE_CONFIRM_TIMEOUT_MS,
+                requireLive: true,
+                refreshState: true,
+                refreshDelayMs: 150
+            }
+        );
+
+        const latestState = StateStore.get(DeviceState.deviceId) || currentState;
+        const tombstones = normalizeSleepTombstones(latestState.sleepHistoryTombstones);
+        const mergedHistory = mergeSleepHistory(
+            normalizeSleepHistory(latestState.sleepHistory),
+            normalizeSleepHistory(confirmed.sleepHistory),
+            tombstones
+        );
+        const confirmedState = {
+            isSleeping: shouldSleep,
+            sleepTrackingAvailable: confirmed.sleepTrackingAvailable !== false,
+            sleepStart: shouldSleep ? (Number(confirmed.sleepStart) || null) : null,
+            sleepHistory: mergedHistory,
+            sleepHistoryTombstones: tombstones,
+            mode: expectedMode
+        };
+        if (Number.isFinite(Number(confirmed.sleepHistoryRevision))) {
+            confirmedState.sleepHistoryRevision = Number(confirmed.sleepHistoryRevision);
+        }
+
+        StateStore.update(DeviceState.deviceId, confirmedState, {
+            source: 'device-confirmation'
+        });
+
+        let cloudSaved = true;
+        let cloudQueued = true;
+        try {
+            const cloudUpdates = {
+                isSleeping: confirmedState.isSleeping,
+                sleepStart: confirmedState.sleepStart,
+                sleepHistory: confirmedState.sleepHistory,
+                sleepHistoryTombstones: confirmedState.sleepHistoryTombstones
+            };
+            if (confirmedState.sleepHistoryRevision !== undefined) {
+                cloudUpdates.sleepHistoryRevision = confirmedState.sleepHistoryRevision;
+            }
+            const persisted = await persistDeviceUpdates(cloudUpdates);
+            if (persisted === true) {
+                StateStore.update(DeviceState.deviceId, {
+                    _lastSyncedIsSleeping: confirmedState.isSleeping
+                }, { source: 'cloud-sync' });
+            }
+        } catch (error) {
+            cloudSaved = false;
+            cloudQueued = error?.cloudQueueFailed !== true;
+            console.warn('[Device] Device confirmed sleep mode, but cloud sync failed:', error);
+        }
+
+        Toast.success(shouldSleep ? 'Sleep session started' : 'Sleep session ended');
+        if (shouldSleep && confirmedState.sleepTrackingAvailable === false) {
+            Toast.warning('Sleep mode is active; history storage is recovering');
+        }
+        if (!cloudSaved && cloudQueued) {
+            Toast.warning('Device changed; cloud sync is pending');
+        } else if (!cloudSaved) {
+            Toast.error('Device changed, but cloud sync could not be queued');
+        }
+        if (typeof Haptic !== 'undefined') Haptic.medium();
+        return true;
+    } catch (error) {
+        pendingModeChange = null;
+        Toast.error(error && error.message ? error.message : 'Sleep mode was not changed');
+        if (typeof Haptic !== 'undefined') Haptic.error();
+        if (DeviceState.state) updateUI(DeviceState.state, DeviceState.state.mode);
+        return false;
+    } finally {
+        sleepTransitionPending = false;
+        setSleepControlsBusy(false);
+    }
+}
+
+async function requestStandardModeTransition(mode, stateSnapshot) {
+    const requestedMode = parseInt(mode, 10);
+    if (!Number.isInteger(requestedMode) || requestedMode < 0 || requestedMode > 3 || requestedMode === 3) {
+        throw new Error('Invalid standard mode');
+    }
+    if (!MQTTClient.connected || !MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+        throw new Error('Device is offline. Mode was not changed.');
+    }
+
+    const currentState = stateSnapshot || StateStore.get(DeviceState.deviceId) || DeviceState.state || {};
+    const currentMode = parseInt(currentState.mode, 10);
+    if (currentMode === requestedMode) return currentState;
+
+    const now = Math.floor(Date.now() / 1000);
+    const explicitlyEndingSleep = currentMode === 3 && requestedMode !== 3;
+    const payload = {
+        mode: requestedMode,
+        lastUpdated: now,
+        commandId: createCommandId()
+    };
+    if (explicitlyEndingSleep) {
+        payload.sleep = false;
+        payload.sleepEnd = now;
+    }
+
+    return MQTTClient.publishControlAndConfirm(
+        DeviceState.deviceId,
+        payload,
+        (state, meta) => {
+            const fields = Array.isArray(meta.fields) ? meta.fields : [];
+            if (!fields.includes('mode') || parseInt(state.mode, 10) !== requestedMode) return false;
+            return !explicitlyEndingSleep ||
+                (fields.includes('isSleeping') && state.isSleeping === false);
+        },
+        {
+            timeoutMs: DEVICE_CONFIRM_TIMEOUT_MS,
+            requireLive: true,
+            refreshState: true,
+            refreshDelayMs: 150
+        }
+    );
+}
 
 function setupControlHandlers() {
     // Power button - with connection check and error handling
@@ -2609,11 +3052,14 @@ function setupControlHandlers() {
         return;
     }
 
-    // Track last toggle time to prevent rapid-fire servo movements
+    // Track last toggle time just enough to suppress accidental double-fire
+    // events from the browser. Firmware now coalesces network publishes and
+    // accepts intentional quick corrections, so a 1s UI lock made the device
+    // feel unresponsive during fast on/off changes.
     let lastPowerToggle = 0;
-    const POWER_DEBOUNCE_MS = 1000; // 1 second debounce for hardware safety
+    const POWER_DEBOUNCE_MS = 250;
 
-    powerBtn.addEventListener('click', () => {
+    powerBtn.addEventListener('click', async () => {
         const now = Date.now();
         if (now - lastPowerToggle < POWER_DEBOUNCE_MS) {
             console.warn('[Device] Power toggle debounced - ignored');
@@ -2639,15 +3085,20 @@ function setupControlHandlers() {
 
         lastPowerToggle = now;
 
-        const currentState = DeviceState.state?.light ?? false;
-        // Set switch state locally for instant UI update
-        const newState = !currentState;
-
-        // Apply visual updates immediately
-        if (!DeviceState.state) {
-            DeviceState.state = {};
+        if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+            Toast.error('Device is offline. Power was not changed.');
+            Haptic.error();
+            return;
         }
-        DeviceState.state.light = newState;
+
+        const currentState = (StateStore.get(DeviceState.deviceId) || DeviceState.state || {}).light === true;
+        const newState = !currentState;
+        const authoritativeState = StateStore.get(DeviceState.deviceId) || DeviceState.state || {};
+        if (authoritativeState.isSleeping === true && newState === false) {
+            Toast.warning('Exit Sleep mode before turning the light off');
+            Haptic.error();
+            return;
+        }
 
         // Try to update UI if possible
         const powerBtn = document.getElementById('powerBtn');
@@ -2655,7 +3106,8 @@ function setupControlHandlers() {
         const switchInner = document.querySelector('.switch-inner');
 
         if (powerBtn) {
-            powerBtn.classList.toggle('active', newState);
+            powerBtn.disabled = true;
+            powerBtn.setAttribute('aria-busy', 'true');
             powerBtn.style.transition = 'transform 0.1s ease-in';
             powerBtn.style.transform = 'scale(0.85)';
             setTimeout(() => {
@@ -2664,41 +3116,32 @@ function setupControlHandlers() {
             }, 120);
         }
 
-        if (powerLabel) powerLabel.textContent = newState ? 'ON' : 'OFF';
-
-        if (switchInner) {
-            if (newState) {
-                switchInner.classList.add('glowing');
-            } else {
-                switchInner.classList.remove('glowing');
-            }
-        }
-
-        updateAmbientBackground(newState);
+        if (powerLabel) powerLabel.textContent = 'WAIT';
 
         // Haptic feedback
         if (typeof Haptic !== 'undefined') {
             newState ? Haptic.heavy() : Haptic.medium();
         }
 
-        // Send MQTT command
-        const success = MQTTClient.publishControl(DeviceState.deviceId, { light: newState });
-
-        if (success) {
-            // Optimistic update
-            DeviceState.state.light = newState;
-
-            // Sync with StateStore for instant UI feedback
-            if (typeof StateStore !== 'undefined') {
-                StateStore.update(DeviceState.deviceId, { light: newState });
-            }
-
-            // Re-render UI immediately
-            updateUI(DeviceState.state);
-
+        try {
+            await MQTTClient.publishControlAndConfirm(
+                DeviceState.deviceId,
+                { light: newState, commandId: createCommandId() },
+                (state, meta) => Array.isArray(meta.fields) &&
+                    meta.fields.includes('light') && state.light === newState,
+                { timeoutMs: DEVICE_CONFIRM_TIMEOUT_MS, requireLive: true, refreshState: true }
+            );
             Haptic.medium();
+        } catch (error) {
+            Toast.error(error?.message || 'Device did not confirm the power change');
+            Haptic.error();
+            updateUI(StateStore.get(DeviceState.deviceId) || DeviceState.state || {});
+        } finally {
+            if (powerBtn) {
+                powerBtn.disabled = false;
+                powerBtn.setAttribute('aria-busy', 'false');
+            }
         }
-        console.debug(`[Device] Publish result: ${success ? 'sent' : 'queued'}`);
     });
 
     // Mode buttons with debouncing to prevent rapid mode switching issues
@@ -2719,6 +3162,12 @@ function setupControlHandlers() {
             if (!DeviceState.deviceId) {
                 console.error('[Device] No device ID set');
                 Toast.error('No device selected');
+                return;
+            }
+
+            if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+                Toast.error('Device is offline. Mode was not changed.');
+                Haptic.error();
                 return;
             }
 
@@ -2753,73 +3202,63 @@ function setupControlHandlers() {
             if (typeof Haptic !== 'undefined') Haptic.selection();
 
             // Debounced publish - prevents rapid-fire mode changes
-            modeChangeTimeout = setTimeout(() => {
+            modeChangeTimeout = setTimeout(async () => {
                 if (pendingModeChange && pendingModeChange.mode === mode) {
                     console.debug(`[Device] Publishing mode change: ${mode}`);
                     
-                    const currentState = DeviceState.state || {};
+                    const operation = pendingModeChange;
+                    const currentState = StateStore.get(DeviceState.deviceId) || DeviceState.state || {};
                     const isSleeping = currentState.isSleeping;
-                    const now = Math.floor(Date.now() / 1000);
                     let success = false;
 
-                    if (mode === 3 && !isSleeping) {
-                        // STARTING SLEEP VIA MODE GRID
-                        StateStore.update(DeviceState.deviceId, {
-                            isSleeping: true,
-                            sleepStart: now,
-                            mode: 3
-                        });
-                        success = MQTTClient.publishControl(DeviceState.deviceId, { mode: 3, sleep: true, sleepStart: now, lastUpdated: now });
-                        if (success) {
-                            Toast.success('Sleep session started');
-                        }
-                    } else if (isSleeping && mode !== 3) {
-                        // ENDING SLEEP VIA MODE GRID
-                        const start = currentState.sleepStart;
-                        let newHistory = currentState.sleepHistory ? [...currentState.sleepHistory] : [];
-                        if (start && (now - start) > 60) {
-                            const newSession = { start, end: now };
-                            newHistory.unshift(newSession);
-                            newHistory.sort((a, b) => b.start - a.start);
-                        }
+                    try {
+                        if (mode === 3 && !isSleeping) {
+                            // STARTING SLEEP VIA MODE GRID. This path intentionally
+                            // shares the same live-state/confirmation gate as the
+                            // Sleep tab action button.
+                            success = await requestSleepTransition(true, 0);
+                        } else if (isSleeping && mode !== 3) {
+                            // ENDING SLEEP VIA MODE GRID
+                            success = await requestSleepTransition(false, mode);
+                        } else {
+                            const currentMode = parseInt(currentState.mode, 10);
+                            if (currentMode === mode) {
+                                success = true;
+                            } else {
+                                // Standard mode changes are presentation-only while
+                                // pending. StateStore/DeviceState remain authoritative
+                                // until a fresh, non-retained state packet confirms the
+                                // requested mode.
+                                document.querySelectorAll('[data-mode]').forEach(button => {
+                                    button.disabled = true;
+                                    button.setAttribute('aria-busy', 'true');
+                                });
 
-                        StateStore.update(DeviceState.deviceId, {
-                            isSleeping: false,
-                            sleepStart: null,
-                            sleepHistory: newHistory,
-                            mode: mode
-                        });
-                        success = MQTTClient.publishControl(DeviceState.deviceId, { mode: mode, sleep: false, sleepEnd: now, lastUpdated: now });
-                        if (success) {
-                            Toast.success('Sleep session ended');
-                        }
-                    } else {
-                        // STANDARD MODE CHANGE
-                        // FIX Issue #2A: If the device's reported mode is BEDTIME
-                        // but our local isSleeping flag is out of sync (stale page
-                        // load, transient MQTT drop, etc.), include sleep:false to
-                        // be explicit and let the device clean up its session.
-                        // The firmware now accepts a bare {mode} too, this is just
-                        // belt-and-suspenders for state-sync edge cases.
-                        const payload = { mode, lastUpdated: Math.floor(Date.now() / 1000) };
-                        if (DeviceState.state.mode === 3 && mode !== 3) {
-                            payload.sleep = false;
-                            payload.sleepEnd = now;
-                        }
-                        success = MQTTClient.publishControl(DeviceState.deviceId, payload);
-                        if (success) {
-                            DeviceState.state.mode = mode;
-                            if (typeof StateStore !== 'undefined') {
-                                StateStore.update(DeviceState.deviceId, { mode: mode });
+                                await requestStandardModeTransition(mode, currentState);
+                                success = true;
                             }
                         }
-                    }
 
-                    if (success) {
-                        updateUI(DeviceState.state);
-                        Haptic.medium();
+                        if (success) {
+                            updateUI(StateStore.get(DeviceState.deviceId) || DeviceState.state || {});
+                            Haptic.medium();
+                        }
+                    } catch (error) {
+                        console.warn('[Device] Mode change was not confirmed:', error);
+                        Toast.error(error?.message || 'Device did not confirm the mode change');
+                        Haptic.error();
+                    } finally {
+                        // Clear only this operation; a newer click may already own
+                        // the pending slot. Re-render from canonical state to roll
+                        // back the presentation if confirmation timed out.
+                        if (pendingModeChange === operation) pendingModeChange = null;
+                        document.querySelectorAll('[data-mode]').forEach(button => {
+                            button.disabled = false;
+                            button.setAttribute('aria-busy', 'false');
+                        });
+                        updateUI(StateStore.get(DeviceState.deviceId) || DeviceState.state || {});
                     }
-                    console.debug(`[Device] Mode publish result: ${success ? 'sent' : 'queued'}`);
+                    console.debug(`[Device] Mode change result: ${success ? 'confirmed' : 'not confirmed'}`);
                 }
                 modeChangeTimeout = null;
             }, MODE_CHANGE_DEBOUNCE_MS);
@@ -2907,7 +3346,8 @@ function setupSettingHandlers() {
                         const user = Auth.getUser();
                         if (user) {
                             try {
-                                await DeviceService.updateDevice(window.activeHomeId, DeviceState.deviceId, { name: cleanName });
+                                const saved = await DeviceService.updateDevice(window.activeHomeId, DeviceState.deviceId, { name: cleanName });
+                                if (!saved) throw new Error('Cloud update failed');
                                 console.log('[Device] Rename synced to Firebase');
                             } catch (e) {
                                 console.error('[Device] Failed to sync name:', e);
@@ -3032,14 +3472,28 @@ function setupSettingHandlers() {
         MQTTClient.publishConfig(DeviceState.deviceId, { dayIdleEnabled: e.target.checked });
     });
 
-    for (const { id, valueId, key, label } of radarControls) {
+    for (const control of radarControls) {
+        const { id, valueId, key, label } = control;
         const slider = document.getElementById(id);
+        const restore = () => {
+            delete slider.dataset.editing;
+            syncRadarControl(control, DeviceState.state?.config?.[key]);
+        };
         slider.addEventListener('input', () => {
+            slider.dataset.editing = 'true';
             document.getElementById(valueId).textContent = label(slider.valueAsNumber);
         });
         slider.addEventListener('change', () => {
-            MQTTClient.publishConfig(DeviceState.deviceId, { [key]: slider.valueAsNumber });
+            delete slider.dataset.editing;
+            const value = slider.valueAsNumber;
+            if (!isRadarSettingValid(slider, value) || !sendRadarSetting(key, value)) {
+                restore();
+            }
         });
+        slider.addEventListener('blur', () => {
+            if (slider.dataset.editing === 'true') restore();
+        });
+        slider.addEventListener('pointercancel', restore);
     }
 
     document.getElementById('motionEnabled').addEventListener('change', (e) => {
@@ -3225,6 +3679,7 @@ function setupSettingHandlers() {
 
             // Decrease by 5 (stricter hold = lights turn off more easily), min 0
             const newVal = Math.max(currentVal - 5, 0);
+            if (!sendRadarSetting('radarHoldSensitivity', newVal)) return;
 
             // Update local state immediately
             if (DeviceState.state && DeviceState.state.config) {
@@ -3242,20 +3697,13 @@ function setupSettingHandlers() {
             if (slider) slider.value = newVal;
             if (sliderVal) sliderVal.textContent = `${newVal}%`;
 
-            // Publish to device via MQTT
-            MQTTClient.publishConfig(DeviceState.deviceId, { radarHoldSensitivity: newVal });
-
             // Visual feedback
             sensBumpBtn.style.transform = 'scale(0.95)';
             setTimeout(() => { sensBumpBtn.style.transform = ''; }, 150);
 
             if (typeof Haptic !== 'undefined') Haptic.medium();
 
-            if (newVal <= 0) {
-                Toast.success('Maximum strictness reached (0%)');
-            } else {
-                Toast.success(`Hold sensitivity: ${newVal}%`);
-            }
+            Toast.success(`Requested hold sensitivity of ${newVal}%`);
         });
     }
 
@@ -3275,6 +3723,8 @@ function setupSettingHandlers() {
                 return;
             }
 
+            if (!sendRadarSetting('radarHoldSensitivity', DEFAULT_HOLD)) return;
+
             // Update local state
             if (DeviceState.state && DeviceState.state.config) {
                 DeviceState.state.config.radarHoldSensitivity = DEFAULT_HOLD;
@@ -3289,11 +3739,8 @@ function setupSettingHandlers() {
             if (slider) slider.value = DEFAULT_HOLD;
             if (sliderVal) sliderVal.textContent = '50%';
 
-            // Publish to device
-            MQTTClient.publishConfig(DeviceState.deviceId, { radarHoldSensitivity: DEFAULT_HOLD });
-
             if (typeof Haptic !== 'undefined') Haptic.medium();
-            Toast.success('Hold sensitivity reset to default (50%)');
+            Toast.success('Requested default hold sensitivity of 50%');
         });
     }
 
@@ -3332,7 +3779,14 @@ function setupSettingHandlers() {
 
         // Commit on release
         holdSensSlider.addEventListener('change', (e) => {
-            const val = parseInt(e.target.value);
+            const val = e.target.valueAsNumber;
+            if (!isRadarSettingValid(holdSensSlider, val) || !sendRadarSetting('radarHoldSensitivity', val)) {
+                const confirmed = DeviceState.state?.config?.radarHoldSensitivity ?? 50;
+                holdSensSlider.value = confirmed;
+                const label = document.getElementById('holdSensSliderValue');
+                if (label) label.textContent = `${confirmed}%`;
+                return;
+            }
 
             // Update local state
             if (DeviceState.state && DeviceState.state.config) {
@@ -3345,11 +3799,8 @@ function setupSettingHandlers() {
                 displayEl.textContent = val === 50 ? '50% (default)' : `${val}%`;
             }
 
-            // Publish to device
-            MQTTClient.publishConfig(DeviceState.deviceId, { radarHoldSensitivity: val });
-
             if (typeof Haptic !== 'undefined') Haptic.light();
-            Toast.success(`Hold sensitivity: ${val}%`);
+            Toast.success(`Requested hold sensitivity of ${val}%`);
         });
     }
 
@@ -3507,12 +3958,25 @@ function setupSettingHandlers() {
                 {
                     label: 'Connect',
                     primary: true,
-                    onClick: () => {
+                    onClick: async () => {
                         const ssid = modal.querySelector('#wifiNewSSID').value.trim();
                         const pass = modal.querySelector('#wifiNewPassword').value;
 
                         if (!ssid) {
                             Toast.error("SSID is required");
+                            return false;
+                        }
+                        const encoder = new TextEncoder();
+                        if (encoder.encode(ssid).length > 32) {
+                            Toast.error('Network name must be 32 bytes or fewer');
+                            return false;
+                        }
+                        if (encoder.encode(pass).length > 64 || (pass.length > 0 && pass.length < 8)) {
+                            Toast.error('Password must be empty or 8–64 bytes');
+                            return false;
+                        }
+                        if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+                            Toast.error('Device is offline. Wi-Fi was not changed.');
                             return false;
                         }
 
@@ -3522,19 +3986,35 @@ function setupSettingHandlers() {
                         if (manualEntry) manualEntry.style.display = 'none';
                         if (statusContainer) statusContainer.style.display = 'block';
 
-                        MQTTClient.publishConfig(DeviceState.deviceId, {
-                            wifiSsid: ssid,
-                            wifiPass: pass
-                        });
+                        const commandId = createCommandId();
+                        const ackTopic = `lumibot/${DeviceState.deviceId}/wifi-change-ack`;
+                        try {
+                            const ack = await publishAndWaitForFreshMessage(
+                                ackTopic,
+                                () => MQTTClient.publishConfig(DeviceState.deviceId, {
+                                    cmd: 'change_wifi',
+                                    commandId,
+                                    ssid,
+                                    pass,
+                                    // Preserve deployed switch parsing while firmware
+                                    // migrates to the explicit command envelope.
+                                    wifiSsid: ssid,
+                                    wifiPass: pass
+                                }, { queue: false, localFallback: false }),
+                                data => data && data.commandId === commandId,
+                                60000
+                            );
+                            const ok = ['ok', 'success', 'connected'].includes(String(ack.status || '').toLowerCase()) || ack.ok === true;
+                            if (!ok) throw new Error(ack.error || 'Device could not join that network');
+                            Toast.success(`Connected to "${ssid}"`);
+                            close();
+                        } catch (error) {
+                            if (manualEntry) manualEntry.style.display = '';
+                            if (statusContainer) statusContainer.style.display = 'none';
+                            Toast.error(error?.message || 'Wi-Fi change was not confirmed');
+                        }
 
-                        // Fake progress/success sequence for better UX
-                        setTimeout(() => {
-                            Toast.success(`Sent credentials for "${ssid}"`);
-                            // Auto-close after short delay
-                            setTimeout(() => close(), 1500);
-                        }, 2000);
-
-                        return false; // Keep modal open during "connecting"
+                        return false;
                     }
                 }
             ]
@@ -3659,8 +4139,19 @@ function setupSettingHandlers() {
         rebootBtn.addEventListener('click', () => {
             Haptic.medium();
             Modal.confirm('🔄 Reboot Device', 'Are you sure you want to reboot the device? It will be offline for a few moments.', () => {
-                Toast.info('Reboot command sent');
-                MQTTClient.publishControl(DeviceState.deviceId, { command: 'reboot' });
+                if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+                    Toast.error('Device is offline — reboot was not requested');
+                    return false;
+                }
+                const sent = MQTTClient.publishControl(DeviceState.deviceId, { command: 'reboot' }, {
+                    queue: false,
+                    localFallback: false
+                });
+                if (!sent) {
+                    Toast.error('Reboot request could not be sent');
+                    return false;
+                }
+                Toast.info('Reboot request delivered to the broker');
                 return true;
             });
         });
@@ -3711,19 +4202,27 @@ function setupSettingHandlers() {
 
             // Subscribe to the one-shot export response.
             if (typeof MQTTClient.onConfigExport === 'function') {
-                _exportHandler = (envelope) => {
+                _exportHandler = (envelope, meta = {}) => {
+                    if (meta.source !== 'mqtt' || meta.retained === true) return false;
                     if (_exportTimer) { clearTimeout(_exportTimer); _exportTimer = null; }
                     MQTTClient.onConfigExport(null);
                     downloadBackup(envelope);
+                    return true;
                 };
                 MQTTClient.onConfigExport(_exportHandler);
-            } else {
-                // Fallback: listen on raw MQTT topic via a quick subscription.
-                console.warn('[Backup] MQTTClient.onConfigExport not implemented; using fallback handler');
             }
 
             Toast.info('Requesting backup from device…');
-            MQTTClient.publishControl(DeviceState.deviceId, { command: 'exportConfig' });
+            const requested = MQTTClient.publishControl(
+                DeviceState.deviceId,
+                { command: 'exportConfig' },
+                { queue: false, localFallback: false }
+            );
+            if (!requested) {
+                MQTTClient.onConfigExport(null);
+                Toast.error('Backup request could not be sent');
+                return;
+            }
 
             _exportTimer = setTimeout(() => {
                 if (_exportHandler && typeof MQTTClient.onConfigExport === 'function') {
@@ -3792,19 +4291,34 @@ function setupSettingHandlers() {
                 if (diffs.length > 15) msg += `\n• …and ${diffs.length - 15} more`;
             }
 
-            Modal.confirm('Restore Configuration', msg, () => {
-                if (!DeviceState.connected) {
+            Modal.confirm('Restore Configuration', msg, async () => {
+                if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
                     Toast.error('Device offline — restore aborted');
                     return false;
                 }
+                const commandId = createCommandId();
                 // Forward the entire envelope as `payload` so the device
                 // can verify its own signature.
-                MQTTClient.publishControl(DeviceState.deviceId, {
-                    command: 'importConfig',
-                    payload: parsed
-                });
                 Toast.info('Restore sent — waiting for device to apply…');
-                return true;
+                try {
+                    const ack = await publishAndWaitForFreshMessage(
+                        `lumibot/${DeviceState.deviceId}/config-import-ack`,
+                        () => MQTTClient.publishControl(DeviceState.deviceId, {
+                            command: 'importConfig',
+                            commandId,
+                            payload: parsed
+                        }, { queue: false, localFallback: false }),
+                        data => data && data.commandId === commandId,
+                        15000
+                    );
+                    const ok = ack.ok === true || ['ok', 'success', 'applied'].includes(String(ack.status || '').toLowerCase());
+                    if (!ok) throw new Error(ack.error || 'Device rejected the backup');
+                    Toast.success('Configuration restored');
+                    return true;
+                } catch (error) {
+                    Toast.error(error?.message || 'Restore was not confirmed');
+                    return false;
+                }
             });
         });
     }
@@ -3818,11 +4332,15 @@ function setupSettingHandlers() {
                 '⚠️ Factory Reset Device',
                 'Are you absolutely sure you want to completely erase the device? This will wipe WiFi credentials, calibration data, and all settings. The device will reboot into Setup Mode.\n\nThis cannot be undone.',
                 async () => {
-                    if (typeof MQTTClient !== 'undefined' && DeviceState.connected) {
-                        MQTTClient.publishConfig(DeviceState.deviceId, {
+                    if (typeof MQTTClient !== 'undefined' && MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+                        const sent = MQTTClient.publishConfig(DeviceState.deviceId, {
                             cmd: 'factory_reset'
-                        });
-                        Toast.success('Factory reset command sent. Device is rebooting...');
+                        }, { queue: false, localFallback: false });
+                        if (!sent) {
+                            Toast.error('Factory reset request could not be sent');
+                            return false;
+                        }
+                        Toast.info('Factory reset request delivered. Waiting for device reboot...');
 
                         setTimeout(() => {
                             window.location.href = 'index.html';
@@ -5194,75 +5712,193 @@ function setupSettingPicker(settingId, configKey, values, formatFn, displayId, o
 // ============================================
 // Sleep Handlers
 // ============================================
+let historyMutationPending = false;
+
+function toLocalDateInput(date) {
+    const value = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(value.getTime())) return '';
+    const year = value.getFullYear();
+    const month = String(value.getMonth() + 1).padStart(2, '0');
+    const day = String(value.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function localDateTime(dateText, hour, minute) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateText || ''));
+    if (!match) return null;
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const day = Number(match[3]);
+    const value = new Date(year, month - 1, day, Number(hour), Number(minute), 0, 0);
+    if (value.getFullYear() !== year ||
+        value.getMonth() !== month - 1 ||
+        value.getDate() !== day ||
+        value.getHours() !== Number(hour) ||
+        value.getMinutes() !== Number(minute)) {
+        return null;
+    }
+    return value;
+}
+
+function applySleepHistoryMutation(history, mutation) {
+    let next = normalizeSleepHistory(history);
+    const oldStart = Number(mutation.oldStart ?? mutation.start);
+
+    if (mutation.type === 'delete' || mutation.type === 'edit') {
+        next = next.filter(session => Number(session.start) !== oldStart);
+    }
+
+    if (mutation.type === 'add' || mutation.type === 'edit') {
+        const start = Number(mutation.newStart ?? mutation.start);
+        const end = Number(mutation.newEnd ?? mutation.end);
+        next = next.filter(session => Number(session.start) !== start);
+        next.push({ start, end });
+    }
+
+    return mergeSleepHistory([], next);
+}
+
+function sleepHistoryMutationConfirmed(state, meta, mutation, commandId) {
+    const ack = state && state.sleepMutationAck;
+    if (ack && ack.commandId === commandId) {
+        if (ack.ok === false) {
+            throw new Error(ack.error || 'Device rejected the sleep history change');
+        }
+        return ack.ok === true;
+    }
+
+    if (!Array.isArray(meta.fields) || !meta.fields.includes('sleepHistory')) return false;
+    const history = normalizeSleepHistory(state.sleepHistory);
+    const hasStart = start => history.some(session => Number(session.start) === Number(start));
+
+    if (mutation.type === 'delete') return !hasStart(mutation.start);
+    if (mutation.type === 'add') {
+        if (hasStart(mutation.start)) return true;
+        const oldest = Math.min(...history.map(session => Number(session.start)));
+        return history.length >= 7 && Number(mutation.start) < oldest;
+    }
+    if (mutation.type === 'edit') {
+        if (hasStart(mutation.oldStart)) return false;
+        if (hasStart(mutation.newStart)) return true;
+        const oldest = Math.min(...history.map(session => Number(session.start)));
+        return history.length >= 7 && Number(mutation.newStart) < oldest;
+    }
+    return false;
+}
+
+async function mutateSleepHistory(mutation) {
+    if (historyMutationPending) throw new Error('Another sleep history change is in progress');
+    if (!MQTTClient.connected || !MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+        throw new Error('Device is offline. Sleep history was not changed.');
+    }
+
+    const beforeState = StateStore.get(DeviceState.deviceId) || DeviceState.state || {};
+    const beforeHistory = normalizeSleepHistory(beforeState.sleepHistory);
+    let tombstones = normalizeSleepTombstones(beforeState.sleepHistoryTombstones);
+    const deletedStart = Number(mutation.oldStart ?? mutation.start);
+    if (mutation.type === 'delete' || mutation.type === 'edit') {
+        tombstones = normalizeSleepTombstones([
+            ...tombstones,
+            { start: deletedStart, deletedAt: Math.floor(Date.now() / 1000) }
+        ]);
+    }
+    if (mutation.type === 'add' || mutation.type === 'edit') {
+        const addedStart = Number(mutation.newStart ?? mutation.start);
+        tombstones = tombstones.filter(entry => Number(entry.start) !== addedStart);
+    }
+    const nextHistory = applySleepTombstones(
+        applySleepHistoryMutation(beforeHistory, mutation),
+        tombstones
+    );
+    const commandId = createCommandId();
+    let payload;
+
+    if (mutation.type === 'edit') {
+        payload = {
+            command: 'editSleepSession',
+            oldStart: mutation.oldStart,
+            newStart: mutation.newStart,
+            newEnd: mutation.newEnd,
+            commandId
+        };
+    } else if (mutation.type === 'delete') {
+        payload = { command: 'deleteSleepSession', start: mutation.start, commandId };
+    } else {
+        payload = {
+            command: 'addSleepSession',
+            start: mutation.start,
+            end: mutation.end,
+            commandId
+        };
+    }
+
+    historyMutationPending = true;
+    try {
+        const confirmed = await MQTTClient.publishControlAndConfirm(
+            DeviceState.deviceId,
+            payload,
+            (state, meta) => sleepHistoryMutationConfirmed(
+                state,
+                meta,
+                mutation,
+                commandId
+            ),
+            {
+                timeoutMs: DEVICE_CONFIRM_TIMEOUT_MS,
+                requireLive: true,
+                refreshState: true,
+                refreshDelayMs: 150
+            }
+        );
+
+        // Confirmation can arrive seconds after the mutation started. Merge
+        // against the latest local/device state now so a physical session or
+        // another client update that arrived meanwhile is never overwritten.
+        const latestState = StateStore.get(DeviceState.deviceId) || beforeState;
+        const latestTombstones = normalizeSleepTombstones([
+            ...normalizeSleepTombstones(latestState.sleepHistoryTombstones),
+            ...tombstones
+        ]);
+        const latestHistory = mergeSleepHistory(
+            normalizeSleepHistory(latestState.sleepHistory),
+            normalizeSleepHistory(confirmed.sleepHistory),
+            latestTombstones
+        );
+        const confirmedHistory = applySleepTombstones(
+            applySleepHistoryMutation(latestHistory, mutation),
+            latestTombstones
+        );
+        const update = {
+            sleepHistory: confirmedHistory,
+            sleepHistoryTombstones: latestTombstones
+        };
+        if (Number.isFinite(Number(confirmed.sleepHistoryRevision))) {
+            update.sleepHistoryRevision = Number(confirmed.sleepHistoryRevision);
+        }
+        StateStore.update(DeviceState.deviceId, update, { source: 'device-confirmation' });
+
+        let cloudSaved = true;
+        let cloudQueued = true;
+        try {
+            await persistDeviceUpdates(update);
+        } catch (error) {
+            cloudSaved = false;
+            cloudQueued = error?.cloudQueueFailed !== true;
+            console.warn('[Device] Device confirmed history mutation, but cloud sync failed:', error);
+        }
+        return { history: confirmedHistory, cloudSaved, cloudQueued };
+    } finally {
+        historyMutationPending = false;
+    }
+}
+
 function setupSleepHandlers() {
     // Sleep action button
     const sleepActionBtn = document.getElementById('sleepActionBtn');
     if (sleepActionBtn) {
-        sleepActionBtn.addEventListener('click', () => {
+        sleepActionBtn.addEventListener('click', async () => {
             const currentState = DeviceState.state || {};
-            const isSleeping = currentState.isSleeping;
-            const now = Math.floor(Date.now() / 1000);
-
-            if (!isSleeping) {
-                // STARTING SLEEP
-                // Optimistic update in central StateStore
-                StateStore.update(DeviceState.deviceId, {
-                    isSleeping: true,
-                    sleepStart: now,
-                    mode: 3 // Optimistically sync mode to Sleep (3)
-                });
-
-                // Send command
-                MQTTClient.publishControl(DeviceState.deviceId, { sleep: true, sleepStart: now, mode: 3, lastUpdated: now });
-
-                Toast.success('Sleep session started');
-            } else {
-                // ENDING SLEEP
-                const start = currentState.sleepStart;
-
-                // Create history entry if we have a valid start time
-                let newHistory = currentState.sleepHistory ? [...currentState.sleepHistory] : [];
-                if (start && (now - start) > 60) { // Only save if duration > 1 minute
-                    const newSession = { start, end: now };
-                    newHistory.unshift(newSession);
-                    // Sort by start time descending
-                    newHistory.sort((a, b) => b.start - a.start);
-                }
-
-                // Optimistic update in central StateStore
-                StateStore.update(DeviceState.deviceId, {
-                    isSleeping: false,
-                    sleepStart: null, // Clear start time
-                    sleepHistory: newHistory,
-                    mode: 0 // Optimistically sync mode to Auto (0)
-                });
-
-                // Send command
-                MQTTClient.publishControl(DeviceState.deviceId, { sleep: false, sleepEnd: now, mode: 0, lastUpdated: now });
-
-                Toast.success('Sleep session ended');
-            }
-
-            // Update UI immediately
-            updateUI(DeviceState.state);
-
-            // Persist to Firestore immediately
-            // CRITICAL: Use the NEW state from DeviceState.state (already updated above)
-            // NOT the old `isSleeping` variable which captured the state BEFORE the toggle
-            const user = Auth.getUser();
-            if (user) {
-                const nowSleeping = DeviceState.state.isSleeping;
-                const updates = nowSleeping ?
-                    { isSleeping: true, sleepStart: DeviceState.state.sleepStart } :
-                    { isSleeping: false, sleepStart: null, sleepHistory: DeviceState.state.sleepHistory };
-
-                DeviceService.updateDevice(window.activeHomeId, DeviceState.deviceId, updates)
-                    .then(() => console.log('[Device] Sleep state synced to Firebase'))
-                    .catch(e => {
-                        console.warn('[Device] Sleep sync failed:', e);
-                        Toast.warning('Sleep data sync failed - changes may not persist');
-                    });
-            }
+            await requestSleepTransition(currentState.isSleeping !== true, 0);
         });
     }
 
@@ -5294,7 +5930,7 @@ function openSleepLogPopup(index = null) {
     const yesterday = new Date(now);
     yesterday.setDate(yesterday.getDate() - 1);
 
-    let defaultDate = yesterday.toISOString().split('T')[0]; // YYYY-MM-DD
+    let defaultDate = toLocalDateInput(yesterday); // YYYY-MM-DD in local time
     let defaultBedtimeHour = 22;
     let defaultBedtimeMin = 0;
     let defaultWakeHour = 6;
@@ -5305,7 +5941,7 @@ function openSleepLogPopup(index = null) {
         const startDate = new Date(existingSession.start * 1000);
         const endDate = new Date(existingSession.end * 1000);
 
-        defaultDate = startDate.toISOString().split('T')[0];
+        defaultDate = toLocalDateInput(startDate);
         defaultBedtimeHour = startDate.getHours();
         defaultBedtimeMin = startDate.getMinutes();
         defaultWakeHour = endDate.getHours();
@@ -5420,13 +6056,19 @@ function openSleepLogPopup(index = null) {
                         Toast.error('Please select a date');
                         return false;
                     }
-                    const startDate = new Date(selectedDate);
-                    startDate.setHours(bedtimeHour, bedtimeMin, 0, 0);
-                    const endDate = new Date(selectedDate);
+                    const startDate = localDateTime(selectedDate, bedtimeHour, bedtimeMin);
+                    const endDate = localDateTime(selectedDate, wakeHour, wakeMin);
+                    if (!startDate || !endDate) {
+                        Toast.error('Please select a valid local date');
+                        return false;
+                    }
                     if (wakeHour < bedtimeHour || (wakeHour === bedtimeHour && wakeMin <= bedtimeMin)) {
                         endDate.setDate(endDate.getDate() + 1);
                     }
-                    endDate.setHours(wakeHour, wakeMin, 0, 0);
+                    if (endDate.getHours() !== wakeHour || endDate.getMinutes() !== wakeMin) {
+                        Toast.error('That wake time does not exist in your local timezone');
+                        return false;
+                    }
                     const start = Math.floor(startDate.getTime() / 1000);
                     const end = Math.floor(endDate.getTime() / 1000);
                     const duration = end - start;
@@ -5438,44 +6080,36 @@ function openSleepLogPopup(index = null) {
                         Toast.error('Sleep session is too short');
                         return false;
                     }
-                    if (duration > 24 * 3600) {
-                        Toast.error('Sleep session cannot be longer than 24 hours');
+                    if (duration > 16 * 3600) {
+                        Toast.error('Sleep session cannot be longer than 16 hours');
                         return false;
                     }
-                    if (isEditing) {
-                        MQTTClient.publishControl(DeviceState.deviceId, {
-                            command: 'editSleepSession',
+                    const mutation = isEditing
+                        ? {
+                            type: 'edit',
                             oldStart: existingSession.start,
                             newStart: start,
                             newEnd: end
-                        });
-                        Toast.success('Sleep session updated');
-                        if (DeviceState.state.sleepHistory && DeviceState.state.sleepHistory[index]) {
-                            DeviceState.state.sleepHistory[index] = { start, end };
-                            DeviceState.state.sleepHistory.sort((a, b) => b.start - a.start);
                         }
-                    } else {
-                        MQTTClient.publishControl(DeviceState.deviceId, {
-                            command: 'addSleepSession',
-                            start,
-                            end
+                        : { type: 'add', start, end };
+
+                    mutateSleepHistory(mutation)
+                        .then(result => {
+                            Toast.success(isEditing
+                                ? 'Sleep session updated'
+                                : 'Sleep session added');
+                            if (!result.cloudSaved && result.cloudQueued) {
+                                Toast.warning('Device changed; cloud sync is pending');
+                            } else if (!result.cloudSaved) {
+                                Toast.error('Device changed, but cloud sync could not be queued');
+                            }
+                        })
+                        .catch(error => {
+                            console.warn('[Device] Sleep history change failed:', error);
+                            Toast.error(error && error.message
+                                ? error.message
+                                : 'Sleep history was not changed');
                         });
-                        Toast.success('Sleep session added');
-                        if (!DeviceState.state.sleepHistory) DeviceState.state.sleepHistory = [];
-                        DeviceState.state.sleepHistory.unshift({ start, end });
-                        DeviceState.state.sleepHistory.sort((a, b) => b.start - a.start);
-                    }
-                    updateSleepUI(DeviceState.state);
-                    const user = Auth.getUser();
-                    if (user) {
-                        DeviceService.updateDevice(window.activeHomeId, DeviceState.deviceId, {
-                            sleepHistory: DeviceState.state.sleepHistory
-                        }).then(() => console.log('[Device] Sleep history synced to Firebase'))
-                            .catch(e => {
-                                console.warn('[Device] Sleep history sync failed:', e);
-                                Toast.warning('Sleep data sync failed - changes may not persist');
-                            });
-                    }
                     return true;
                 }
             }
@@ -5495,7 +6129,7 @@ function openSleepLogPopup(index = null) {
             durationMins += 60;
         }
         const totalMinutes = durationHours * 60 + durationMins;
-        if (totalMinutes <= 0 || totalMinutes > 24 * 60) {
+        if (totalMinutes <= 0 || totalMinutes > 16 * 60) {
             previewEl.textContent = '--';
         } else {
             previewEl.textContent = `${durationHours}h ${durationMins}m`;
@@ -5566,49 +6200,23 @@ function deleteSleepLog(index) {
         'Delete Sleep Session',
         `Delete this sleep session?\n\nDate: ${date.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}\nDuration: ${hours}h ${mins}m\n\nThis action cannot be undone.`,
         () => {
-            MQTTClient.publishControl(DeviceState.deviceId, {
-                command: 'deleteSleepSession',
-                start: session.start
-            });
-            Toast.success('Sleep session deleted');
-            if (DeviceState.state.sleepHistory) {
-                DeviceState.state.sleepHistory.splice(index, 1);
-                updateSleepUI(DeviceState.state);
-                const user = Auth.getUser();
-                if (user) {
-                    DeviceService.updateDevice(window.activeHomeId, DeviceState.deviceId, {
-                        sleepHistory: DeviceState.state.sleepHistory
-                    }).then(() => console.log('[Device] Sleep history deletion synced to Firebase'))
-                        .catch(e => {
-                            console.warn('[Device] Sleep history deletion sync failed:', e);
-                            Toast.warning('Sleep data sync failed - changes may not persist');
-                        });
-                }
-            }
+            mutateSleepHistory({ type: 'delete', start: session.start })
+                .then(result => {
+                    Toast.success('Sleep session deleted');
+                    if (!result.cloudSaved) {
+                        Toast.warning('Device changed; cloud sync is pending');
+                    }
+                })
+                .catch(error => {
+                    console.warn('[Device] Sleep history deletion failed:', error);
+                    Toast.error(error && error.message
+                        ? error.message
+                        : 'Sleep session was not deleted');
+                });
         }
     );
 }
 
-
-// Debounce helper for Firestore sync
-let syncTimeout;
-function syncStateToFirestore(state) {
-    const user = Auth.getUser();
-    if (!user || !DeviceState.deviceId) return;
-    clearTimeout(syncTimeout);
-    syncTimeout = setTimeout(async () => {
-        try {
-            const stateToSave = { ...state };
-            delete stateToSave._online;
-            delete stateToSave._lastUpdate;
-            delete stateToSave._lastAvailability;
-            await DeviceService.updateDevice(window.activeHomeId, DeviceState.deviceId, stateToSave);
-            console.log('[Device] Synced state to Firestore');
-        } catch (e) {
-            console.warn('[Device] Failed to sync state:', e);
-        }
-    }, 2000);
-}
 
 function showOfflineOverlay() {
     if (document.getElementById('offlineOverlay')) return;
@@ -5669,12 +6277,17 @@ function hideOfflineOverlay() {
 // Page Cleanup: Prevent memory leaks on navigation
 // ============================================
 window.addEventListener('pagehide', () => {
+    if (deviceListCacheTimer) {
+        clearTimeout(deviceListCacheTimer);
+        deviceListCacheTimer = null;
+    }
+    if (pendingDeviceListState) {
+        DeviceList.update(DeviceState.deviceId, { state: pendingDeviceListState });
+        pendingDeviceListState = null;
+    }
     if (DeviceState.timerInterval) {
         clearInterval(DeviceState.timerInterval);
         DeviceState.timerInterval = null;
-    }
-    if (typeof syncTimeout !== 'undefined' && syncTimeout) {
-        clearTimeout(syncTimeout);
     }
 });
 
@@ -5686,5 +6299,18 @@ document.addEventListener('DOMContentLoaded', init);
 
 // Export for testing
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { DeviceState, init, updateUI };
+    module.exports = {
+        DeviceState,
+        init,
+        updateUI,
+        normalizeSleepHistory,
+        mergeSleepHistory,
+        normalizeSleepTombstones,
+        applySleepTombstones,
+        getVisibleSleepHistory,
+        toLocalDateInput,
+        localDateTime,
+        applySleepHistoryMutation,
+        requestStandardModeTransition
+    };
 }

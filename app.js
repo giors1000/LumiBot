@@ -407,6 +407,7 @@ const Toast = {
 const Modal = {
   activeModal: null,
   closeCallback: null,
+  _stack: [],
   _transitionLock: false,  // Prevents race conditions when chaining modals
   _transitionTimer: null,
 
@@ -427,6 +428,16 @@ const Modal = {
     // Create modal
     const modal = document.createElement('div');
     modal.className = 'modal';
+    const modalId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `modal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const titleId = `${modalId}-title`;
+    const previouslyFocused = document.activeElement;
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('tabindex', '-1');
+    if (title) modal.setAttribute('aria-labelledby', titleId);
+    else modal.setAttribute('aria-label', 'Dialog');
 
     let html = '';
 
@@ -437,7 +448,7 @@ const Modal = {
     if (title || showClose) {
       html += `
         <div class="modal-header">
-          <h3 class="modal-title">${title}</h3>
+          <h3 class="modal-title" id="${titleId}">${title}</h3>
           ${showClose ? '<button class="modal-close" aria-label="Close">✕</button>' : ''}
         </div>
       `;
@@ -457,11 +468,23 @@ const Modal = {
     modal.innerHTML = html;
     backdrop.appendChild(modal);
     document.body.appendChild(backdrop);
+    this._stack.forEach(entry => {
+      entry.backdrop.inert = true;
+      entry.backdrop.setAttribute('aria-hidden', 'true');
+    });
+    this._stack.push({ id: modalId, backdrop, modal, previouslyFocused });
+    document.querySelectorAll('body > *:not(.modal-backdrop)').forEach(element => {
+      element.inert = true;
+      element.setAttribute('aria-hidden', 'true');
+      element.dataset.zayloModalInert = 'true';
+    });
 
     // Animate in with double-rAF for reliable CSS transition trigger
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         backdrop.classList.add('active');
+        const focusTarget = modal.querySelector('[autofocus], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])');
+        (focusTarget || modal).focus({ preventScroll: true });
       });
     });
 
@@ -469,11 +492,14 @@ const Modal = {
     // Push a history entry so the phone's back button closes the modal
     // instead of navigating away from the page.
     let closedByPopstate = false;
-    history.pushState({ zayloModal: true }, '');
+    history.pushState({ ...(history.state || {}), zayloModal: modalId }, '');
 
     const popstateHandler = (e) => {
-      // Back button was pressed while modal is open — close the modal
-      // CRITICAL: Skip if we're in a modal transition (chaining modals)
+      const top = Modal._stack[Modal._stack.length - 1];
+      if (!top || top.id !== modalId) return;
+      // Programmatic close of a nested modal returns to the underlying modal's
+      // token; that underlying dialog must remain open.
+      if (e.state && e.state.zayloModal === modalId) return;
       if (Modal._transitionLock) return;
       closedByPopstate = true;
       close();
@@ -482,8 +508,27 @@ const Modal = {
 
     // ESC key handler defined here for cleanup
     const escHandler = (e) => {
+      const top = Modal._stack[Modal._stack.length - 1];
+      if (!top || top.id !== modalId) return;
       if (e.key === 'Escape') {
+        e.preventDefault();
         close();
+      } else if (e.key === 'Tab') {
+        const focusable = Array.from(modal.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )).filter(element => element.offsetParent !== null);
+        if (!focusable.length) {
+          e.preventDefault();
+          modal.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault(); first.focus();
+        }
       }
     };
     document.addEventListener('keydown', escHandler);
@@ -493,6 +538,9 @@ const Modal = {
       // Prevent double-close
       if (backdrop._closing) return;
       backdrop._closing = true;
+
+      const stackIndex = Modal._stack.findIndex(entry => entry.id === modalId);
+      if (stackIndex >= 0) Modal._stack.splice(stackIndex, 1);
 
       document.removeEventListener('keydown', escHandler); // FIX: Always cleanup ESC listener
       window.removeEventListener('popstate', popstateHandler); // Cleanup back button listener
@@ -520,8 +568,24 @@ const Modal = {
       setTimeout(() => {
         backdrop.remove();
         if (this.activeModal === backdrop) {
-          this.activeModal = null;
-          this.closeCallback = null;
+          const top = this._stack[this._stack.length - 1];
+          this.activeModal = top ? top.backdrop : null;
+          this.closeCallback = top ? top.close : null;
+        }
+        if (this._stack.length === 0) {
+          document.querySelectorAll('body > [data-zaylo-modal-inert="true"]').forEach(element => {
+            element.inert = false;
+            element.removeAttribute('aria-hidden');
+            delete element.dataset.zayloModalInert;
+          });
+          if (previouslyFocused && previouslyFocused.isConnected && previouslyFocused.focus) {
+            previouslyFocused.focus({ preventScroll: true });
+          }
+        } else {
+          const top = this._stack[this._stack.length - 1];
+          top.backdrop.inert = false;
+          top.backdrop.removeAttribute('aria-hidden');
+          top.modal.focus({ preventScroll: true });
         }
         if (onClose) onClose();
       }, 300);
@@ -530,6 +594,7 @@ const Modal = {
     // Store for external close
     this.activeModal = backdrop;
     this.closeCallback = close;
+    this._stack[this._stack.length - 1].close = close;
 
     // Close button - ensure proper event handling
     const closeBtn = modal.querySelector('.modal-close');
@@ -543,7 +608,8 @@ const Modal = {
 
     // Backdrop click
     backdrop.addEventListener('click', (e) => {
-      if (e.target === backdrop) close();
+      const top = Modal._stack[Modal._stack.length - 1];
+      if (e.target === backdrop && top && top.id === modalId) close();
     });
 
     // Swipe-to-dismiss - extend to entire top area
@@ -620,17 +686,26 @@ const Modal = {
       const btn = modal.querySelector(`[data-action="${index}"]`);
       if (btn) {
         btn.addEventListener('click', async () => {
+          if (btn.disabled) return;
           if (action.onClick) {
             try {
+              const actionButtons = Array.from(modal.querySelectorAll('.modal-actions button'));
+              actionButtons.forEach(button => { button.disabled = true; });
+              btn.setAttribute('aria-busy', 'true');
               const result = action.onClick(modal);
               if (result && typeof result.then === 'function') {
                 const asyncResult = await result;
                 if (asyncResult !== false) close();
+                else actionButtons.forEach(button => { button.disabled = false; });
               } else {
                 if (result !== false) close();
+                else actionButtons.forEach(button => { button.disabled = false; });
               }
             } catch (error) {
               console.error('Modal action error:', error);
+              modal.querySelectorAll('.modal-actions button').forEach(button => { button.disabled = false; });
+            } finally {
+              btn.removeAttribute('aria-busy');
             }
           } else {
             close();
@@ -1147,10 +1222,17 @@ const DeviceList = {
   },
 
   getAll() {
-    return Storage.get(this.STORAGE_KEY, []);
+    const value = Storage.get(this.STORAGE_KEY, []);
+    if (!Array.isArray(value)) {
+      console.warn('[DeviceList] Ignoring malformed stored device list');
+      return [];
+    }
+    return value.filter(device => device && typeof device === 'object' &&
+      typeof device.id === 'string' && device.id.trim().length > 0);
   },
 
   add(device) {
+    if (!device || typeof device.id !== 'string') return false;
     const devices = this.getAll();
     // CRITICAL: Strict sanitization (fail-safe)
     const id = device.id.toUpperCase().replace(/[^A-F0-9]/g, '');
@@ -1191,6 +1273,7 @@ const DeviceList = {
   },
 
   get(deviceId) {
+    if (typeof deviceId !== 'string') return null;
     const id = deviceId.toUpperCase().trim();
     return this.getAll().find(d => d.id === id) || null;
   }

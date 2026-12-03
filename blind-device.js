@@ -50,6 +50,7 @@ const BlindState = {
     stateTruncated: false,
     requiredBytes: null,
     bufferBytes: null,
+    positionNeedsVerification: false,
     cfgRev: null,
     lastCommandRejected: null,
     lastCommandRejectedSeq: 0,
@@ -73,6 +74,7 @@ const BlindState = {
         lastPowerLossRecorded: false,
         powerLossDuringMove: false,
         lastPowerLossPosition: null,
+        positionNeedsVerification: false,
         confidence: null
     },
     maintenance: {
@@ -166,7 +168,17 @@ function hideInitialLoader() {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    // This page is protected. Authentication must resolve before even cached
+    // device state, cloud context, ConfigSync, or MQTT are initialized.
+    let authenticatedUser = null;
+    try {
+        authenticatedUser = await Auth.requireUser();
+    } catch (e) {
+        return;
+    }
+    if (!authenticatedUser) return;
+
     const params = new URLSearchParams(window.location.search);
     BlindState.deviceId = params.get('id')?.trim().toUpperCase() || null;
 
@@ -216,6 +228,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             // Sync with Firebase (slow, but ensures cross-device persistence)
                             if (typeof DeviceService !== 'undefined') {
                                 await DeviceService.init();
+                                await DeviceService.flushPendingUpdates(homeId);
                                 const fbDevice = await DeviceService.getDevice(homeId, BlindState.deviceId);
                                 if (fbDevice) {
                                     let updated = false;
@@ -412,7 +425,9 @@ function setupMQTT() {
                                 ? { ...state, _online: undefined, _waitingForLiveState: true }
                                 : { _online: undefined, _waitingForLiveState: true };
                             MQTTClient.deviceStates.set(BlindState.deviceId, waitingState);
-                            if (typeof StateStore !== 'undefined') StateStore.update(BlindState.deviceId, waitingState);
+                            if (typeof StateStore !== 'undefined') StateStore.update(BlindState.deviceId, waitingState, {
+                                source: 'connectivity-timeout', fields: ['_online', '_waitingForLiveState']
+                            });
                         }
                     }, 3000);
 
@@ -425,7 +440,9 @@ function setupMQTT() {
                                 ? { ...state, _online: false, _waitingForLiveState: false, _offlineConfirmed: true }
                                 : { _online: false, _waitingForLiveState: false, _offlineConfirmed: true };
                             MQTTClient.deviceStates.set(BlindState.deviceId, offlineState);
-                            if (typeof StateStore !== 'undefined') StateStore.update(BlindState.deviceId, offlineState);
+                            if (typeof StateStore !== 'undefined') StateStore.update(BlindState.deviceId, offlineState, {
+                                source: 'connectivity-timeout', fields: ['_online', '_waitingForLiveState', '_offlineConfirmed']
+                            });
                         }
                     }, 12000);
                 }
@@ -437,7 +454,10 @@ function setupMQTT() {
         updateConnectionStatus('checking');
 
         if (typeof BlindSync !== 'undefined' && typeof BlindSync.init === 'function') {
-            BlindSync.init({ deviceIds: [BlindState.deviceId] });
+            // This page owns its richer UI-aware ConfigSync implementation.
+            // Shared BlindSync handles commands only here, avoiding two retry
+            // loops racing on the same durable config key.
+            BlindSync.init({ deviceIds: [BlindState.deviceId], config: false });
         }
 
         // Commands queued while offline are flushed by BlindCommandQueue itself
@@ -462,16 +482,24 @@ function setupMQTT() {
     }
 
     // Connect to broker AFTER callbacks are registered
-    MQTTClient.connect();
+    try {
+        Promise.resolve(MQTTClient.connect()).catch(error => {
+            console.error('[Blind] MQTT connection failed:', error);
+            updateConnectionStatus(false);
+        });
+    } catch (error) {
+        console.error('[Blind] MQTT connection failed:', error);
+        updateConnectionStatus(false);
+    }
 
     // Use Centralized StateStore
     if (_blindStateUnsubscribe) {
         _blindStateUnsubscribe();
         _blindStateUnsubscribe = null;
     }
-    _blindStateUnsubscribe = StateStore.subscribe(BlindState.deviceId, (state) => {
+    _blindStateUnsubscribe = StateStore.subscribe(BlindState.deviceId, (state, meta = {}) => {
         if (state) {
-            handleStateUpdate(state);
+            handleStateUpdate(state, meta);
             hideInitialLoader(); // Always hide loader once we get a live state update
         }
     });
@@ -630,6 +658,9 @@ function _mergeCalibrationTelemetry(state) {
     if (state.positionConfidence !== undefined && incoming.confidence === undefined) {
         incoming.confidence = state.positionConfidence;
     }
+    if (state.positionNeedsVerification !== undefined && incoming.positionNeedsVerification === undefined) {
+        incoming.positionNeedsVerification = state.positionNeedsVerification;
+    }
 
     const numericKeys = [
         'currentPosition',
@@ -670,6 +701,18 @@ function _mergeCalibrationTelemetry(state) {
         const value = !!incoming.powerLossDuringMove;
         if (BlindState.calibration.powerLossDuringMove !== value) {
             BlindState.calibration.powerLossDuringMove = value;
+            changed = true;
+        }
+    }
+
+    if (incoming.positionNeedsVerification !== undefined) {
+        const value = !!incoming.positionNeedsVerification;
+        if (BlindState.positionNeedsVerification !== value) {
+            BlindState.positionNeedsVerification = value;
+            changed = true;
+        }
+        if (BlindState.calibration.positionNeedsVerification !== value) {
+            BlindState.calibration.positionNeedsVerification = value;
             changed = true;
         }
     }
@@ -715,6 +758,12 @@ function _positionVerificationIssue() {
             message: 'Position needs verification after power loss. Use Position Tools to nudge or recalibrate before moving.'
         };
     }
+    if (BlindState.positionNeedsVerification === true || c.positionNeedsVerification === true) {
+        return {
+            reason: 'position_verification_required',
+            message: 'Position needs verification before movement. Use Position Tools to nudge or recalibrate.'
+        };
+    }
     if (confidence !== null && confidence < 70) {
         return {
             reason: 'low_confidence_verify',
@@ -741,6 +790,7 @@ function _commandRejectMessage(reason) {
     const clean = String(reason || '').trim();
     if (clean === 'not_calibrated') return 'Calibration required before moving this blind';
     if (clean === 'calibration_mode_active') return 'Finish calibration before moving this blind';
+    if (clean === 'position_verification_required') return 'Verify the blind position before moving it';
     if (clean === 'invalid_position') return 'The requested blind position was rejected';
     return clean ? `Command rejected: ${clean.replace(/_/g, ' ')}` : 'Command rejected by blind';
 }
@@ -777,6 +827,10 @@ function _handleCommandRejectionTelemetry(state, options = {}) {
 
     if (reason === 'not_calibrated') {
         BlindState.isCalibrated = false;
+    }
+    if (reason === 'position_verification_required') {
+        BlindState.positionNeedsVerification = true;
+        BlindState.calibration.positionNeedsVerification = true;
     }
 
     if (seq > (BlindState._handledRejectSeq || 0)) {
@@ -822,12 +876,19 @@ function setupLocalControlFeedback() {
             : '';
         const isCalibrationModeReject = /calibration_mode_active/i.test(responseReason) || /calibration mode active/i.test(responseMessage);
         const isCalibrationRequiredReject = /not_calibrated/i.test(responseReason) || /calibration required/i.test(responseMessage);
-        if (!isCalibrationModeReject && !isCalibrationRequiredReject) return;
+        const isPositionVerificationReject = /position_verification_required/i.test(responseReason) || /position verification required/i.test(responseMessage);
+        if (!isCalibrationModeReject && !isCalibrationRequiredReject && !isPositionVerificationReject) return;
 
-        const reason = isCalibrationModeReject ? 'calibration_mode_active' : 'not_calibrated';
+        const reason = isPositionVerificationReject
+            ? 'position_verification_required'
+            : (isCalibrationModeReject ? 'calibration_mode_active' : 'not_calibrated');
         const message = _commandRejectMessage(reason);
         const snapPosition = Number.isFinite(Number(BlindState.position)) ? BlindState.position : 0;
         if (reason === 'not_calibrated') BlindState.isCalibrated = false;
+        if (reason === 'position_verification_required') {
+            BlindState.positionNeedsVerification = true;
+            BlindState.calibration.positionNeedsVerification = true;
+        }
         BlindState.targetPosition = snapPosition;
         BlindState._visualTargetPos = snapPosition;
         BlindState._visualPos = snapPosition;
@@ -846,20 +907,22 @@ function setupLocalControlFeedback() {
     });
 }
 
-function handleStateUpdate(state) {
+function handleStateUpdate(state, meta = {}) {
     let changed = false;
     const wasMoving = BlindState.isMoving;
+    const isLiveMqttState = meta.source === 'mqtt' &&
+        meta.messageType === 'state' && meta.retained !== true;
 
     // Config-ack: clear the pending-sync queue once the device echoes back the
     // revision token we pushed (proof it applied our config, not just that the
     // broker accepted the publish).
-    if (typeof BlindSync !== 'undefined' && typeof BlindSync.handleState === 'function') {
-        BlindSync.handleState(BlindState.deviceId, state);
+    if (isLiveMqttState && typeof BlindCommandQueue !== 'undefined' && typeof BlindCommandQueue.handleState === 'function') {
+        BlindCommandQueue.handleState(BlindState.deviceId, state, meta);
     }
-    if (typeof ConfigSync !== 'undefined') ConfigSync.handleAck(state);
+    if (isLiveMqttState && typeof ConfigSync !== 'undefined') ConfigSync.handleAck(state);
     if (typeof updatePendingBadge === 'function') updatePendingBadge();
 
-    const hasLiveSnapshot = state.position !== undefined ||
+    const hasSnapshotFields = state.position !== undefined ||
         state.blindPosition !== undefined ||
         state.config !== undefined ||
         state.rules !== undefined ||
@@ -868,9 +931,11 @@ function handleStateUpdate(state) {
         state.isCalibrated !== undefined ||
         state.calibration !== undefined ||
         state.positionConfidence !== undefined ||
+        state.positionNeedsVerification !== undefined ||
         state.firmware !== undefined ||
         state.version !== undefined ||
         state.fwVersion !== undefined;
+    const hasLiveSnapshot = isLiveMqttState && hasSnapshotFields;
 
     const isFirstLiveSnapshot = hasLiveSnapshot && !BlindState._seenLiveState;
     if (hasLiveSnapshot) BlindState.lastStateAt = Date.now();
@@ -893,7 +958,11 @@ function handleStateUpdate(state) {
     if (state.wifi6 !== undefined) BlindState.config.wifi6 = !!state.wifi6;
 
     // Device online/offline status from MQTT state store
-    if (state._waitingForLiveState) {
+    if (meta.source === 'connectivity-timeout' && state._offlineConfirmed) {
+        updateConnectionStatus(false);
+    } else if (!isLiveMqttState) {
+        updateConnectionStatus('checking');
+    } else if (state._waitingForLiveState) {
         updateConnectionStatus('checking');
     } else if (state._online !== undefined) {
         const hasOnlyAvailability = !hasLiveSnapshot && state._online === false && !state._offlineConfirmed;
@@ -1120,18 +1189,20 @@ function handleStateUpdate(state) {
         if (BlindState.ignoreIncomingConfig) {
             console.log('[BlindDevice] Guard active: ignoring incoming config update from device to prevent overwriting setup config');
         } else {
+            const incomingConfig = JSON.parse(JSON.stringify(state.config));
+            const configBefore = JSON.stringify(BlindState.config);
             // Firmware now sends morningDays as object[] { enabled, time, duration, target }
             // Handle both legacy boolean[] format and new object[] format
-            if (state.config.morningDays && Array.isArray(state.config.morningDays) &&
-                state.config.morningDays.length === 7) {
-                if (typeof state.config.morningDays[0] === 'boolean') {
+            if (incomingConfig.morningDays && Array.isArray(incomingConfig.morningDays) &&
+                incomingConfig.morningDays.length === 7) {
+                if (typeof incomingConfig.morningDays[0] === 'boolean') {
                     // Legacy boolean[] format — convert to object[] with fallback values
                     const existingDays = BlindState.config.morningDays;
-                    const fallbackTime = state.config.morningTime || BlindState.config.morningTime || '07:00';
-                    const fallbackDuration = state.config.morningDuration || BlindState.config.morningDuration || 30;
-                    const fallbackTarget = state.config.morningTarget !== undefined ? state.config.morningTarget :
+                    const fallbackTime = incomingConfig.morningTime || BlindState.config.morningTime || '07:00';
+                    const fallbackDuration = incomingConfig.morningDuration || BlindState.config.morningDuration || 30;
+                    const fallbackTarget = incomingConfig.morningTarget !== undefined ? incomingConfig.morningTarget :
                         (BlindState.config.morningTarget !== undefined ? BlindState.config.morningTarget : 100);
-                    state.config.morningDays = state.config.morningDays.map((enabled, i) => {
+                    incomingConfig.morningDays = incomingConfig.morningDays.map((enabled, i) => {
                         if (existingDays && existingDays[i] && typeof existingDays[i] === 'object') {
                             return { ...existingDays[i], enabled: enabled };
                         }
@@ -1143,12 +1214,12 @@ function handleStateUpdate(state) {
             // Firmware V14 sends nightDays as object[] { enabled, time, target }.
             // Keep that richer shape in the UI so per-day lock times are not lost
             // after the next save. Legacy boolean[] is migrated to objects.
-            if (state.config.nightDays && Array.isArray(state.config.nightDays) && state.config.nightDays.length === 7) {
+            if (incomingConfig.nightDays && Array.isArray(incomingConfig.nightDays) && incomingConfig.nightDays.length === 7) {
                 const existingDays = BlindState.config.nightDays;
-                const fallbackTime = state.config.nightTime || BlindState.config.nightTime || '22:00';
-                const fallbackTarget = state.config.nightTarget !== undefined ? state.config.nightTarget :
+                const fallbackTime = incomingConfig.nightTime || BlindState.config.nightTime || '22:00';
+                const fallbackTarget = incomingConfig.nightTarget !== undefined ? incomingConfig.nightTarget :
                     (BlindState.config.nightTarget !== undefined ? BlindState.config.nightTarget : 0);
-                state.config.nightDays = state.config.nightDays.map((d, i) => {
+                incomingConfig.nightDays = incomingConfig.nightDays.map((d, i) => {
                     const existing = existingDays && existingDays[i] && typeof existingDays[i] === 'object'
                         ? existingDays[i]
                         : null;
@@ -1170,10 +1241,10 @@ function handleStateUpdate(state) {
             }
             // motionTimeout: firmware sends in SECONDS, UI stores in MINUTES
             // Convert before merging so all UI code works with minutes
-            if (state.config.motionTimeout !== undefined && state.config.motionTimeout > 0) {
-                state.config.motionTimeout = Math.round(state.config.motionTimeout / 60);
+            if (incomingConfig.motionTimeout !== undefined && incomingConfig.motionTimeout > 0) {
+                incomingConfig.motionTimeout = Math.round(incomingConfig.motionTimeout / 60);
                 // Clamp to minimum 1 minute for UI display
-                if (state.config.motionTimeout < 1) state.config.motionTimeout = 1;
+                if (incomingConfig.motionTimeout < 1) incomingConfig.motionTimeout = 1;
             }
             // Preserve the app-side sunset-offset PREFERENCE across the ingest. The
             // firmware only stores the RESOLVED number (it has no concept of
@@ -1182,10 +1253,11 @@ function handleStateUpdate(state) {
             // silently stop the blind from tracking the global offset. The app is
             // the source of truth for this preference; keep it.
             const _preservedSunsetOffset = BlindState.config.sunsetOffset;
-            Object.assign(BlindState.config, state.config);
-            if (state.config.sunsetOffset !== undefined) {
+            Object.assign(BlindState.config, incomingConfig);
+            if (incomingConfig.sunsetOffset !== undefined) {
                 BlindState.config.sunsetOffset = _preservedSunsetOffset;
             }
+            if (JSON.stringify(BlindState.config) !== configBefore) changed = true;
             updateConfigUI();
         }
     }
@@ -1822,11 +1894,18 @@ function setupControls() {
             }
             let attempted = false;
             if (typeof BlindCommandQueue !== 'undefined' && typeof BlindCommandQueue.send === 'function') {
-                BlindCommandQueue.send(BlindState.deviceId, cmd, { source: 'blind-page', persist: false });
-                attempted = true;
+                const result = BlindCommandQueue.send(BlindState.deviceId, cmd, { source: 'blind-page', persist: false });
+                attempted = !!(result && (result.sent || result.queued));
             } else {
-                MQTTClient.publishStepperControl(BlindState.deviceId, cmd);
-                attempted = true;
+                attempted = MQTTClient.publishStepperControl(BlindState.deviceId, cmd, {
+                    queue: false,
+                    localFallback: true
+                }) === true;
+            }
+            if (!attempted) {
+                if (typeof Toast !== 'undefined') Toast.error('Stop could not be delivered');
+                if (typeof Haptic !== 'undefined') Haptic.error();
+                return false;
             }
             verifyStopDelivered(emergency);
             // Halt the local visual at the current position instead of letting it
@@ -1836,8 +1915,7 @@ function setupControls() {
             BlindState._visualTargetPos = BlindState.position;
             if (typeof updateUI === 'function') updateUI();
             if (typeof Toast !== 'undefined') {
-                if (MQTTClient.connected) Toast.success(emergency ? 'Emergency stop sent' : 'Stopping...');
-                else Toast.info(emergency ? 'Trying emergency stop on local LAN' : 'Trying local stop on the LAN');
+                Toast.success(emergency ? 'Emergency stop sent' : 'Stopping...');
             }
             if (typeof addLogEntry === 'function') addLogEntry('Stop', emergency ? 'Emergency stop triggered' : 'Stop requested');
             return attempted;
@@ -3485,6 +3563,7 @@ function openLimitsCalibrationWizard() {
             (typeof MQTTClient !== 'undefined' && MQTTClient.getDeviceState(BlindState.deviceId)) || {});
         let wizTopSavedNew = false;
         let wizBottomSavedNew = false;
+        let calibrationSaveInFlight = false;
 
         const waitForCalibrationEcho = (cmd, validator, timeoutMs = 6000) => {
             return new Promise(resolve => {
@@ -3496,8 +3575,9 @@ function openLimitsCalibrationWizard() {
                     if (typeof MQTTClient !== 'undefined') MQTTClient.off('onStateUpdate', onState);
                     resolve(result);
                 };
-                const onState = (deviceId, snapshot) => {
+                const onState = (deviceId, snapshot, meta = {}) => {
                     if (String(deviceId || '').toUpperCase() !== BlindState.deviceId) return;
+                    if (meta.source !== 'mqtt' || meta.messageType !== 'state' || meta.retained === true) return;
                     const limits = readLimitsFromState(snapshot);
                     if (validator(snapshot, limits)) {
                         finish({ ok: true, snapshot, limits });
@@ -3790,6 +3870,7 @@ function openLimitsCalibrationWizard() {
 
         cleanActionBtn.addEventListener('click', async () => {
             if (currentStep === 1) {
+                calibrationSaveInFlight = true;
                 setActionBusy(true, 'Saving Open Limit...');
                 logMsg('Saving open limit and waiting for device confirmation...', 'active');
                 // Genuine confirmation: stepperTop is present in EVERY state the
@@ -3807,6 +3888,7 @@ function openLimitsCalibrationWizard() {
                     if (cur !== null) return Math.abs(limits.top - cur) <= 8;
                     return beforeTop === null || limits.top !== beforeTop;
                 });
+                calibrationSaveInFlight = false;
                 setActionBusy(false);
                 if (!result.ok) {
                     logMsg('Open limit was not confirmed. Check connection and try again.', 'error');
@@ -3822,6 +3904,7 @@ function openLimitsCalibrationWizard() {
                 advanceToStep(2);
                 
             } else if (currentStep === 2) {
+                calibrationSaveInFlight = true;
                 setActionBusy(true, 'Saving Closed Limit...');
                 logMsg('Saving closed limit and validating calibration range...', 'active');
                 const result = await waitForCalibrationEcho('save_bottom', (snapshot, limits) => {
@@ -3834,6 +3917,7 @@ function openLimitsCalibrationWizard() {
                     const cur = _numberOrNull(snapshot.calibration && snapshot.calibration.currentPosition);
                     return cur === null || Math.abs(limits.bottom - cur) <= 8;
                 });
+                calibrationSaveInFlight = false;
                 setActionBusy(false);
                 if (!result.ok) {
                     BlindState.isCalibrated = false;
@@ -3982,6 +4066,11 @@ function openLimitsCalibrationWizard() {
 
         // Close wizard logic
         const closeWizard = () => {
+            if (calibrationSaveInFlight) {
+                if (typeof Toast !== 'undefined') Toast.warning('Wait for the device to confirm this limit before closing');
+                forceStopJog();
+                return;
+            }
             if (typeof Haptic !== 'undefined' && typeof Haptic.impact === 'function') {
                 Haptic.impact('light');
             }
@@ -4165,7 +4254,7 @@ function setupSettings() {
         });
     }
 
-    // Temperature Unit Setting (°C / °F). Presentation-only: storage, firmware
+    // Temperature units (°C / °F). Presentation-only: storage, firmware
     // payloads and MQTT stay °C; every display converts via BlindSchema helpers.
     const tempUnitSetting = document.getElementById('tempUnitSetting');
     if (tempUnitSetting) {
@@ -4200,11 +4289,10 @@ function setupSettings() {
             let wifiChangeTimeout = null;
             let scanTimeout = null;
             // Ghost-connection guard: the firmware sends an explicit ack, but if that
-            // single message is lost/late we also treat the blind REAPPEARING on the
-            // broker (state or availability) after the change as success — the device
-            // genuinely reconnected on the new network, which is what matters.
+            // single message is lost/late we only accept state that reports the
+            // selected SSID. Availability alone can be rollback to the old network.
             let awaitingWifiChange = false;
-            let wifiChangeStartTs = 0;
+            let wifiChangeCommandId = null;
 
             const scanTopic = `lumibot/${BlindState.deviceId}/wifi-scan`;
             const ackTopic = `lumibot/${BlindState.deviceId}/wifi-change-ack`;
@@ -4268,14 +4356,15 @@ function setupSettings() {
                 </div>
             `;
 
-            const onMqttMessage = (topic, payload) => {
+            const onMqttMessage = (topic, payload, meta = {}) => {
+                if (meta.source !== 'mqtt' || meta.retained === true) return;
                 const sTopic = `lumibot/${BlindState.deviceId}/wifi-scan`;
                 const aTopic = `lumibot/${BlindState.deviceId}/wifi-change-ack`;
 
                 if (topic === sTopic) {
                     try {
                         if (scanTimeout) { clearTimeout(scanTimeout); scanTimeout = null; }
-                        const networks = JSON.parse(payload);
+                        const networks = typeof payload === 'string' ? JSON.parse(payload) : payload;
                         isScanning = false;
                         const scanBtn = modal.querySelector('#scanWiFiBtn');
                         if (scanBtn) {
@@ -4289,28 +4378,18 @@ function setupSettings() {
                     }
                 } else if (topic === aTopic) {
                     try {
-                        const data = JSON.parse(payload);
+                        const data = typeof payload === 'string' ? JSON.parse(payload) : payload;
+                        if (!awaitingWifiChange || !data || data.commandId !== wifiChangeCommandId ||
+                            String(data.ssid || selectedSSID) !== String(selectedSSID)) return;
                         if (wifiChangeTimeout) {
                             clearTimeout(wifiChangeTimeout);
                             wifiChangeTimeout = null;
                         }
                         awaitingWifiChange = false;
+                        wifiChangeCommandId = null;
                         handleWiFiChangeAck(data);
                     } catch (e) {
                         console.error('WiFi Change Ack parse failed:', e);
-                    }
-                } else if (awaitingWifiChange && (topic === stateTopic || topic === availTopic)) {
-                    // The blind reappeared on the broker AFTER we asked it to switch
-                    // networks → it reconnected on the new SSID. Accept as success even
-                    // if the dedicated ack never arrived. Gate on elapsed time so a
-                    // stale retained message (delivered on subscribe) can't false-trip.
-                    const online = topic === availTopic
-                        ? String(payload).toLowerCase().includes('online')
-                        : true; // any fresh state publish means it's alive on the network
-                    if (online && (Date.now() - wifiChangeStartTs > 6000)) {
-                        if (wifiChangeTimeout) { clearTimeout(wifiChangeTimeout); wifiChangeTimeout = null; }
-                        awaitingWifiChange = false;
-                        handleWiFiChangeAck({ status: 'success', ssid: selectedSSID });
                     }
                 }
             };
@@ -4463,7 +4542,7 @@ function setupSettings() {
                 const actionWrapper = modal.querySelector('.modal-actions');
                 if (actionWrapper) actionWrapper.style.display = 'none';
 
-                if (data.status === 'success') {
+                if (['success', 'connected', 'ok'].includes(String(data.status || '').toLowerCase()) || data.ok === true) {
                     body.innerHTML = `
                         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; gap: 20px; text-align: center;">
                             <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(16, 185, 129, 0.15); border: 2px solid #10b981; display: flex; align-items: center; justify-content: center; font-size: 32px; box-shadow: 0 0 20px rgba(16, 185, 129, 0.4); animation: scaleUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);">
@@ -4527,12 +4606,14 @@ function setupSettings() {
                     if (typeof Toast !== 'undefined') Toast.error('Network name is too long (max 32 bytes)');
                     return;
                 }
-                if (pass.length > 0 && pass.length < 8) {
+                const passwordBytes = new TextEncoder().encode(pass).length;
+                if ((passwordBytes > 0 && passwordBytes < 8) || passwordBytes > 64) {
                     if (typeof Toast !== 'undefined') Toast.error('Wi-Fi Password must be at least 8 characters');
                     return;
                 }
 
-                if (typeof MQTTClient === 'undefined' || !MQTTClient.connected || !BlindState.isOnline) {
+                if (typeof MQTTClient === 'undefined' || !MQTTClient.connected ||
+                    !MQTTClient.hasLiveDeviceState(BlindState.deviceId)) {
                     if (typeof Toast !== 'undefined') Toast.error('Blind must be online to change Wi-Fi');
                     return;
                 }
@@ -4564,14 +4645,18 @@ function setupSettings() {
                 if (actionWrapper) actionWrapper.style.display = 'none';
 
                 awaitingWifiChange = true;
-                wifiChangeStartTs = Date.now();
+                wifiChangeCommandId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+                    ? crypto.randomUUID()
+                    : `wifi-${Date.now()}-${Math.random().toString(36).slice(2)}`;
                 const sent = MQTTClient.publishConfig(BlindState.deviceId, {
                     cmd: "change_wifi",
+                    commandId: wifiChangeCommandId,
                     ssid: ssid,
                     pass: pass
                 }, { queue: false, localFallback: false });
                 if (!sent) {
                     awaitingWifiChange = false;
+                    wifiChangeCommandId = null;
                     handleWiFiChangeAck({ status: 'failed' });
                     return;
                 }
@@ -4584,6 +4669,7 @@ function setupSettings() {
                 wifiChangeTimeout = setTimeout(() => {
                     wifiChangeTimeout = null;
                     awaitingWifiChange = false;
+                    wifiChangeCommandId = null;
                     handleWiFiChangeAck({ status: 'failed' });
                 }, 60000);
             };
@@ -4708,11 +4794,15 @@ function setupSettings() {
             'Factory Reset Device',
             'Are you absolutely sure you want to completely erase the device? This will wipe WiFi credentials, calibration data, and all settings. The device will reboot into Setup Mode. This cannot be undone.',
             async () => {
-                if (typeof MQTTClient !== 'undefined' && BlindState.isOnline) {
-                    MQTTClient.publishConfig(BlindState.deviceId, {
+                if (typeof MQTTClient !== 'undefined' && MQTTClient.hasLiveDeviceState(BlindState.deviceId)) {
+                    const sent = MQTTClient.publishConfig(BlindState.deviceId, {
                         cmd: 'factory_reset'
-                    });
-                    if (typeof Toast !== 'undefined') Toast.success('Factory reset command sent. Device is rebooting...');
+                    }, { queue: false, localFallback: false });
+                    if (!sent) {
+                        if (typeof Toast !== 'undefined') Toast.error('Factory reset request could not be sent');
+                        return false;
+                    }
+                    if (typeof Toast !== 'undefined') Toast.info('Factory reset request delivered. Waiting for reboot...');
 
                     // The device just wiped its Matter fabric, Wi-Fi and config —
                     // the app's caches for it are now ALL stale. At minimum clear
@@ -4954,62 +5044,62 @@ function setupSettings() {
 
     // Opening & Closing speed share the same 4 presets (with the speed-bar viz).
     const STEPPER_SPEED_PRESETS = [
-        { value: 1000, label: 'Quiet', desc: 'Silent & smooth operation', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>', bars: [3, 3, 3, 3], activeBarsCount: 1, gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', glow: 'rgba(16, 185, 129, 0.35)' },
-        { value: 2000, label: 'Default', desc: 'Balanced speed & sound', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>', bars: [3, 6, 3, 3], activeBarsCount: 2, gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)', glow: 'rgba(59, 130, 246, 0.35)' },
-        { value: 3600, label: 'Fast', desc: 'High-speed positioning', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>', bars: [3, 6, 9, 3], activeBarsCount: 3, gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)', glow: 'rgba(245, 158, 11, 0.35)' },
-        { value: 5000, label: 'Max Speed', desc: 'Maximum physical velocity', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>', bars: [3, 6, 9, 12], activeBarsCount: 4, gradient: 'linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)', glow: 'rgba(124, 58, 237, 0.4)' }
+        { value: 1000, label: 'Quiet', desc: 'Softest and quietest travel', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>', bars: [3, 3, 3, 3], activeBarsCount: 1, gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', glow: 'rgba(16, 185, 129, 0.35)' },
+        { value: 2000, label: 'Balanced', desc: 'Best everyday speed', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>', bars: [3, 6, 3, 3], activeBarsCount: 2, gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)', glow: 'rgba(59, 130, 246, 0.35)' },
+        { value: 3600, label: 'Quick', desc: 'Faster daily movement', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>', bars: [3, 6, 9, 3], activeBarsCount: 3, gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)', glow: 'rgba(245, 158, 11, 0.35)' },
+        { value: 5000, label: 'Very fast', desc: 'Fastest supported travel', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>', bars: [3, 6, 9, 12], activeBarsCount: 4, gradient: 'linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)', glow: 'rgba(124, 58, 237, 0.4)' }
     ];
 
     // Stepper Opening Speed Setting
     document.querySelector('[data-setting="stepperOpenSpeed"]')?.addEventListener('click', () => showStepperPresetModal({
-        settingKey: 'stepperOpenSpeed', defaultValue: 2000, title: 'Opening Speed', toastLabel: 'Opening speed',
+        settingKey: 'stepperOpenSpeed', defaultValue: 2000, title: 'Opening speed', toastLabel: 'Opening speed',
         showBars: true, subFmt: v => `${v} steps/s`, presets: STEPPER_SPEED_PRESETS,
-        descPara: 'Fine-tune physical stepper opening velocity. Lower values run whisper-quiet, higher values complete movement instantly.'
+        descPara: 'Choose how quickly the blind opens. Quiet is softer; faster settings finish movement sooner.'
     }));
 
     // Stepper Closing Speed Setting
     document.querySelector('[data-setting="stepperCloseSpeed"]')?.addEventListener('click', () => showStepperPresetModal({
-        settingKey: 'stepperCloseSpeed', defaultValue: 2000, title: 'Closing Speed', toastLabel: 'Closing speed',
+        settingKey: 'stepperCloseSpeed', defaultValue: 2000, title: 'Closing speed', toastLabel: 'Closing speed',
         showBars: true, subFmt: v => `${v} steps/s`, presets: STEPPER_SPEED_PRESETS,
-        descPara: 'Fine-tune physical stepper closing velocity. Lower values run whisper-quiet, higher values complete movement instantly.'
+        descPara: 'Choose how quickly the blind closes. Quiet is softer; faster settings finish movement sooner.'
     }));
 
-    // Motor Hold Time (Stop Delay) Setting
+    // End hold time (stop delay)
     document.querySelector('[data-setting="stepperStopDelay"]')?.addEventListener('click', () => showStepperPresetModal({
-        settingKey: 'stepperStopDelay', defaultValue: 3000, title: 'Motor Hold Time', toastLabel: 'Motor hold time',
+        settingKey: 'stepperStopDelay', defaultValue: 3000, title: 'End hold time', toastLabel: 'End hold time',
         subFmt: v => `${(v / 1000).toFixed(1)}s`,
         gridStyle: 'grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));',
         cardStyle: 'padding: 12px 6px;', descStyle: 'font-size: 10px; opacity: 0.75;',
-        descPara: 'Configure how long the stepper motor stays energized to lock the blinds position in place after reaching the target.',
+        descPara: 'Choose how long the motor holds after reaching its target. Longer hold can help heavier blinds stay put.',
         presets: [
             { value: 500, label: 'Eco', desc: 'Releases instantly, saves power', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6"/></svg>', gradient: 'linear-gradient(135deg, #0891b2 0%, #06b6d4 100%)', glow: 'rgba(6, 182, 212, 0.35)' },
             { value: 3000, label: 'Standard', desc: 'Holds to prevent drift', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>', gradient: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)', glow: 'rgba(99, 102, 241, 0.35)' },
-            { value: 10000, label: 'Continuous', desc: 'Extended lock after move', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>', gradient: 'linear-gradient(135deg, #db2777 0%, #ec4899 100%)', glow: 'rgba(236, 72, 153, 0.4)' }
+            { value: 10000, label: 'Strong hold', desc: 'Longest hold after moving', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>', gradient: 'linear-gradient(135deg, #db2777 0%, #ec4899 100%)', glow: 'rgba(236, 72, 153, 0.4)' }
         ]
     }));
 
-    // Drop-Back Distance (Relax Steps) Setting
+    // Cord tension relief (relax steps)
     document.querySelector('[data-setting="stepperRelaxSteps"]')?.addEventListener('click', () => showStepperPresetModal({
-        settingKey: 'stepperRelaxSteps', defaultValue: 128, title: 'Drop-Back Distance', toastLabel: 'Drop-back distance',
-        subFmt: v => `${v === 0 ? 'Disabled' : v + ' steps'}`,
-        descPara: 'Reverses the motor slightly after opening to relieve continuous stress/cable tension on your brackets.',
+        settingKey: 'stepperRelaxSteps', defaultValue: 128, title: 'Cord tension relief', toastLabel: 'Cord tension relief',
+        subFmt: v => `${v === 0 ? 'Off' : v + ' steps'}`,
+        descPara: 'After opening, the motor can reverse slightly to reduce cord or bracket tension.',
         presets: [
-            { value: 0, label: 'Tight', desc: 'No relax, keeps tension', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>', gradient: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)', glow: 'rgba(239, 68, 68, 0.35)' },
-            { value: 64, label: 'Short', desc: 'Minimal cord relief', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 8 22 12 18 16"/><polyline points="6 8 2 12 6 16"/><line x1="2" x2="22" y1="12" y2="12"/></svg>', gradient: 'linear-gradient(135deg, #4b5563 0%, #6b7280 100%)', glow: 'rgba(107, 114, 128, 0.35)' },
-            { value: 128, label: 'Medium', desc: 'Standard optimal relief', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>', gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)', glow: 'rgba(59, 130, 246, 0.35)' },
-            { value: 256, label: 'Long', desc: 'Maximum cord relaxation', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>', gradient: 'linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)', glow: 'rgba(139, 92, 246, 0.4)' }
+            { value: 0, label: 'Off', desc: 'No reverse move', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>', gradient: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)', glow: 'rgba(239, 68, 68, 0.35)' },
+            { value: 64, label: 'Light', desc: 'Small tension release', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 8 22 12 18 16"/><polyline points="6 8 2 12 6 16"/><line x1="2" x2="22" y1="12" y2="12"/></svg>', gradient: 'linear-gradient(135deg, #4b5563 0%, #6b7280 100%)', glow: 'rgba(107, 114, 128, 0.35)' },
+            { value: 128, label: 'Balanced', desc: 'Recommended relief', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>', gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)', glow: 'rgba(59, 130, 246, 0.35)' },
+            { value: 256, label: 'Maximum', desc: 'Most tension release', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>', gradient: 'linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)', glow: 'rgba(139, 92, 246, 0.4)' }
         ]
     }));
 
-    // Braking Speed (Acceleration) Setting
+    // Start/stop smoothness (Acceleration) Setting
     document.querySelector('[data-setting="stepperAcceleration"]')?.addEventListener('click', () => showStepperPresetModal({
-        settingKey: 'stepperAcceleration', defaultValue: 2000, title: 'Braking Speed', toastLabel: 'Braking speed',
+        settingKey: 'stepperAcceleration', defaultValue: 2000, title: 'Start/stop smoothness', toastLabel: 'Start/stop smoothness',
         subFmt: v => `${v} steps/s²`,
-        descPara: 'Configure the motor acceleration and deceleration ramps. Higher values yield immediate physical brakes, lower values gently slow down.',
+        descPara: 'Choose how gently the motor starts and stops. Gentler ramps feel smoother; firmer ramps react faster.',
         presets: [
             { value: 1000, label: 'Gentle', desc: 'Softest start & stop', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>', gradient: 'linear-gradient(135deg, #0891b2 0%, #06b6d4 100%)', glow: 'rgba(6, 182, 212, 0.35)' },
-            { value: 2000, label: 'Moderate', desc: 'Standard controlled ramp', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>', gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)', glow: 'rgba(59, 130, 246, 0.35)' },
-            { value: 4000, label: 'Sport', desc: 'Aggressive & rapid braking', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>', gradient: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)', glow: 'rgba(249, 115, 22, 0.35)' },
+            { value: 2000, label: 'Balanced', desc: 'Recommended ramp', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>', gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)', glow: 'rgba(59, 130, 246, 0.35)' },
+            { value: 4000, label: 'Firm', desc: 'Faster start and stop', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>', gradient: 'linear-gradient(135deg, #ea580c 0%, #f97316 100%)', glow: 'rgba(249, 115, 22, 0.35)' },
             { value: 8000, label: 'Instant', desc: 'Immediate stop response', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>', gradient: 'linear-gradient(135deg, #be185d 0%, #db2777 100%)', glow: 'rgba(219, 39, 119, 0.4)' }
         ]
     }));
@@ -5043,12 +5133,12 @@ function setupSettings() {
         BlindState.config.stepperIdleHold = e.target.checked;
         if (idleHoldSublabel) {
             idleHoldSublabel.textContent = e.target.checked
-                ? 'On — motor stays energized at rest (uses a little more power)'
-                : "Keep the motor energized at rest so the blind can't slip down";
+                ? 'On — holds the blind firmly at rest (uses a little more power)'
+                : 'Prevents slow slip on heavy blinds; uses more power';
         }
         saveDeviceState();
         if (typeof Toast !== 'undefined') {
-            Toast.success(e.target.checked ? 'Anti-droop hold enabled' : 'Anti-droop hold disabled');
+            Toast.success(e.target.checked ? 'Position hold enabled' : 'Position hold disabled');
         }
     });
 
@@ -5382,7 +5472,7 @@ function showLinkedDevicePicker() {
     // Filter out blinds/steppers, keeping Zaylo Lumibots (which may be saved as 'servo' or 'lumibot')
     const zayloLumibots = devices.filter(d => ['stepper', 'blind'].indexOf(d.type) === -1);
 
-    if (zayloLumibots.length === 0) {
+    if (zayloLumibots.length === 0 && !BlindState.linkedDeviceId) {
         if (typeof Toast !== 'undefined') Toast.info('no Zaylo Lumibot devices found');
         return;
     }
@@ -5412,8 +5502,8 @@ function showLinkedDevicePicker() {
             <p style="color: var(--text-secondary); margin-bottom: 16px;">
                 Select a Zaylo Lumibot for presence detection via radar
             </p>
-            <div>${options}</div>
-            <button class="link-option" id="unlinkBtn" style="
+            <div>${options || '<p style="color:var(--text-tertiary)">No available Zaylo Lumibots.</p>'}</div>
+            ${BlindState.linkedDeviceId ? `<button class="link-option" id="unlinkBtn" style="
                 display: flex; align-items: center; gap: 14px;
                 padding: 14px 18px; width: 100%;
                 background: rgba(239, 68, 68, 0.06);
@@ -5421,7 +5511,7 @@ function showLinkedDevicePicker() {
                 border-radius: 14px; color: var(--danger);
                 font-family: var(--font-family); cursor: pointer;
                 font-weight: 600;
-            ">Unlink Device</button>
+            ">Unlink Device</button>` : ''}
                     `,
         actions: []
     });
@@ -5935,28 +6025,40 @@ function updateConfigUI() {
 
     const openSpeedVal = document.getElementById('stepperOpenSpeedValue');
     const closeSpeedVal = document.getElementById('stepperCloseSpeedValue');
-    if (openSpeedVal) openSpeedVal.textContent = `${BlindState.config.stepperOpenSpeed || 2000}`;
-    if (closeSpeedVal) closeSpeedVal.textContent = `${BlindState.config.stepperCloseSpeed || 2000}`;
+    const speedLabel = (v) => {
+        const n = Number(v || 2000);
+        if (n <= 1000) return 'Quiet';
+        if (n <= 2000) return 'Balanced';
+        if (n <= 3600) return 'Quick';
+        return 'Very fast';
+    };
+    if (openSpeedVal) openSpeedVal.textContent = speedLabel(BlindState.config.stepperOpenSpeed);
+    if (closeSpeedVal) closeSpeedVal.textContent = speedLabel(BlindState.config.stepperCloseSpeed);
 
     const stopDelayVal = document.getElementById('stepperStopDelayValue');
     const relaxStepsVal = document.getElementById('stepperRelaxStepsValue');
     if (stopDelayVal) {
         const ms = BlindState.config.stepperStopDelay !== undefined ? BlindState.config.stepperStopDelay : 3000;
-        stopDelayVal.textContent = `${(ms / 1000).toFixed(1)}s`;
+        const label = ms <= 500 ? 'Eco' : (ms >= 10000 ? 'Strong hold' : 'Standard');
+        stopDelayVal.textContent = label;
     }
     if (relaxStepsVal) {
         const steps = BlindState.config.stepperRelaxSteps !== undefined ? BlindState.config.stepperRelaxSteps : 128;
-        relaxStepsVal.textContent = steps === 0 ? 'Disabled' : `${steps}`;
+        relaxStepsVal.textContent = steps === 0 ? 'Off' : (steps <= 64 ? 'Light' : (steps <= 128 ? 'Balanced' : 'Maximum'));
     }
 
     const accelVal = document.getElementById('stepperAccelerationValue');
-    if (accelVal) accelVal.textContent = `${BlindState.config.stepperAcceleration || 2000}`;
+    if (accelVal) {
+        const accel = Number(BlindState.config.stepperAcceleration || 2000);
+        accelVal.textContent = accel <= 1000 ? 'Gentle' : (accel <= 2000 ? 'Balanced' : (accel <= 4000 ? 'Firm' : 'Immediate'));
+    }
 
     const twtEnabledEl = document.getElementById('twtEnabled');
     if (twtEnabledEl) {
         twtEnabledEl.checked = BlindState.config.twtEnabled || false;
     }
     updateTwtStatusLabel();
+    updateSettingsOverviewChips();
 
     const idleHoldEl = document.getElementById('stepperIdleHold');
     if (idleHoldEl) {
@@ -5965,8 +6067,8 @@ function updateConfigUI() {
         const idleSub = document.getElementById('stepperIdleHoldSublabel');
         if (idleSub) {
             idleSub.textContent = held
-                ? 'On — motor stays energized at rest (uses a little more power)'
-                : "Keep the motor energized at rest so the blind can't slip down";
+                ? 'On — holds the blind firmly at rest (uses a little more power)'
+                : 'Prevents slow slip on heavy blinds; uses more power';
         }
     }
 
@@ -6220,6 +6322,7 @@ function _buildFirmwareConfigCopy() {
 }
 
 let _saveDebounceTimer = null;
+let _localTelemetryPersistTimer = null;
 
 function pushFullConfigNow() {
     clearTimeout(_saveDebounceTimer);
@@ -6296,9 +6399,8 @@ const ConfigSync = {
                 temperature: BlindState.rules.temperature
             };
         }
-        // Only include linkedDeviceId when set — a null/'' would make the firmware
-        // CLEAR its linked device, so a transient null must never be echoed.
-        if (BlindState.linkedDeviceId) payload.linkedDeviceId = BlindState.linkedDeviceId;
+        // null is an explicit unlink command; undefined means "leave unchanged".
+        if (BlindState.linkedDeviceId !== undefined) payload.linkedDeviceId = BlindState.linkedDeviceId || null;
         return payload;
     },
 
@@ -6332,8 +6434,11 @@ const ConfigSync = {
         if (!saved || saved.acked || saved.rev !== this.pendingRev) return;
 
         if (typeof MQTTClient !== 'undefined' && MQTTClient.connected) {
-            MQTTClient.publishConfig(BlindState.deviceId, saved.payload);
-            this._publishedWhileConnected = true;
+            const sent = MQTTClient.publishConfig(BlindState.deviceId, saved.payload, {
+                queue: false,
+                localFallback: false
+            });
+            this._publishedWhileConnected = sent === true;
             this._attemptCount++;
             // Only surface the "syncing" pill if the device hasn't acked quickly —
             // a healthy online sync (acked in <1.5s) stays silent.
@@ -6395,14 +6500,9 @@ const ConfigSync = {
             return;
         }
 
-        // Older firmware that does NOT echo cfgRev: a full state snapshot means the
-        // device is alive and processes inbound config/set, so once we've published
-        // while connected, treat the next real state as delivery instead of
-        // retrying / showing "Syncing…" forever. (Current firmware always includes
-        // cfgRev, so a full state lacking it unambiguously means old firmware.)
-        const isFullState = state.position !== undefined ||
-                            state.blindPosition !== undefined || state.config !== undefined;
-        if (isFullState && this._publishedWhileConnected) this._clearPending();
+        // Firmware without cfgRev cannot prove configuration delivery. Keep the
+        // durable item pending and surface that it remains unverified.
+        if (this._publishedWhileConnected) this._updateStatus('pending');
     },
 
     _updateStatus(stateName) {
@@ -6426,6 +6526,13 @@ const ConfigSync = {
         }
         this._pillShown = true;
         pill.style.opacity = '1';
+        if (stateName === 'pending') {
+            pill.style.background = 'rgba(245,158,11,0.16)';
+            pill.style.color = '#f59e0b';
+            pill.style.border = '1px solid rgba(245,158,11,0.4)';
+            pill.textContent = 'Settings sent but not verified by the device';
+            return;
+        }
         if (stateName === 'offline') {
             pill.style.background = 'rgba(245,158,11,0.16)';
             pill.style.color = '#f59e0b';
@@ -6444,7 +6551,7 @@ const ConfigSync = {
 // ready. Calling DeviceService.updateDevice(undefined, ...) before activeHomeId
 // resolves targets an invalid path and silently fails, so defer and flush via
 // flushDeferredCloudSync() when the home becomes known.
-function _cloudSyncDeviceState(stateObj) {
+async function _cloudSyncDeviceState(stateObj) {
     if (typeof Auth === 'undefined' || typeof DeviceService === 'undefined') return;
     const user = Auth.getUser();
     if (!user) return;
@@ -6460,9 +6567,20 @@ function _cloudSyncDeviceState(stateObj) {
     // persists to the cloud.
     let clean;
     try { clean = JSON.parse(JSON.stringify(stateObj)); } catch (e) { clean = stateObj; }
-    DeviceService.init().then(() => {
-        DeviceService.updateDevice(window.activeHomeId, BlindState.deviceId, clean);
-    }).catch(e => console.error('[Blind] Firebase config sync failed:', e));
+    try {
+        await DeviceService.init();
+        const saved = await DeviceService.updateDeviceReliably(
+            window.activeHomeId,
+            BlindState.deviceId,
+            clean
+        );
+        if (!saved) console.warn('[Blind] Firebase config sync queued for retry');
+        return saved;
+    } catch (e) {
+        DeviceService.queuePendingUpdate(window.activeHomeId, BlindState.deviceId, clean);
+        console.error('[Blind] Firebase config sync failed:', e);
+        return false;
+    }
 }
 
 // Settings-only document for Firestore. Live telemetry (position, target,
@@ -6499,7 +6617,16 @@ function flushDeferredCloudSync() {
     }
 }
 
-function saveDeviceState(_mqttPayload = null, skipDevicePublish = false) {
+function saveDeviceState(_mqttPayload = null, skipDevicePublish = false, forceLocalPersist = false) {
+    if (skipDevicePublish && !forceLocalPersist) {
+        if (!_localTelemetryPersistTimer) {
+            _localTelemetryPersistTimer = setTimeout(() => {
+                _localTelemetryPersistTimer = null;
+                saveDeviceState(null, true, true);
+            }, 750);
+        }
+        return;
+    }
     const key = `blind-state-${BlindState.deviceId}`;
     const stateObj = {
         blindType: BlindState.blindType,
@@ -7324,6 +7451,31 @@ function setupNewFeatures() {
 // Page Cleanup: Prevent memory leaks on navigation
 // ============================================
 window.addEventListener('pagehide', (event) => {
+    if (_localTelemetryPersistTimer) {
+        clearTimeout(_localTelemetryPersistTimer);
+        _localTelemetryPersistTimer = null;
+        saveDeviceState(null, true, true);
+    }
+    // Convert both debounced settings operations into durable records before
+    // the browser freezes/terminates the page. Async Firestore is not relied on.
+    if (_saveDebounceTimer) {
+        clearTimeout(_saveDebounceTimer);
+        _saveDebounceTimer = null;
+        if (typeof ConfigSync !== 'undefined') ConfigSync.push();
+    }
+    if (_cloudSyncDebounceTimer) {
+        clearTimeout(_cloudSyncDebounceTimer);
+        _cloudSyncDebounceTimer = null;
+        if (window.activeHomeId && typeof DeviceService !== 'undefined') {
+            DeviceService.queuePendingUpdate(
+                window.activeHomeId,
+                BlindState.deviceId,
+                _buildCloudDeviceDoc()
+            );
+        } else {
+            window._blindCloudSyncDeferred = true;
+        }
+    }
     // Cancel any running animation frames
     if (_animFrameId) {
         cancelAnimationFrame(_animFrameId);
@@ -7410,15 +7562,11 @@ function restoreSettingsGroupStates() {
         const groupEl = document.getElementById(groupId);
         if (!groupEl) return;
 
-        // Determine default state:
-        // Calibration defaults to open if limits setup is needed.
-        // Others default to closed (collapsed).
+        // Determine default state. Motion setup opens automatically only when
+        // the device explicitly reports that limits still need setup.
         let defaultState = false;
         if (groupId === 'group-calibration') {
-            const isUncalibrated = (BlindState.isCalibrated === false);
-            if (isUncalibrated) {
-                defaultState = true;
-            }
+            defaultState = false;
         }
 
         const cachedValue = localStorage.getItem(`settings-expanded-${BlindState.deviceId}-${groupId}`);
@@ -7436,18 +7584,18 @@ function restoreSettingsGroupStates() {
  * Dynamically updates the summary text and visual states of settings group header badges.
  */
 function updateSettingsGroupSummaries() {
-    // 1. Calibration & Motor
+    // 1. Movement and limits
     const calibrationBadge = document.getElementById('badge-calibration');
     if (calibrationBadge) {
-        if (BlindState.isCalibrated === undefined) {
-            calibrationBadge.className = 'settings-group-badge neutral';
-            calibrationBadge.textContent = '--';
-        } else if (BlindState.isCalibrated) {
+        if (BlindState.isCalibrated === true) {
             calibrationBadge.className = 'settings-group-badge success';
-            calibrationBadge.textContent = 'Calibrated';
-        } else {
+            calibrationBadge.textContent = 'Ready';
+        } else if (BlindState.isCalibrated === false) {
             calibrationBadge.className = 'settings-group-badge danger';
             calibrationBadge.textContent = 'Needs Setup';
+        } else {
+            calibrationBadge.className = 'settings-group-badge neutral';
+            calibrationBadge.textContent = 'Checking';
         }
     }
 
@@ -7458,7 +7606,7 @@ function updateSettingsGroupSummaries() {
         const ssid = BlindState.ssid || localStorage.getItem(`last-wifi-ssid-${BlindState.deviceId}`);
         if (isOnline) {
             networkBadge.className = 'settings-group-badge success';
-            networkBadge.textContent = ssid ? ssid : 'Connected';
+            networkBadge.textContent = ssid ? ssid : 'Online';
         } else {
             networkBadge.className = 'settings-group-badge danger';
             networkBadge.textContent = 'Offline';
@@ -7486,7 +7634,7 @@ function updateSettingsGroupSummaries() {
             }
         } else {
             healthBadge.className = 'settings-group-badge neutral';
-            healthBadge.textContent = '--';
+            healthBadge.textContent = 'Pending';
         }
     }
 
@@ -7519,5 +7667,41 @@ function updateSettingsGroupSummaries() {
     if (backupBadge) {
         backupBadge.className = 'settings-group-badge neutral';
         backupBadge.textContent = 'Ready';
+    }
+
+    updateSettingsOverviewChips();
+}
+
+function updateSettingsOverviewChips() {
+    const typeEl = document.getElementById('settingsOverviewType');
+    const motionEl = document.getElementById('settingsOverviewMotion');
+    const networkEl = document.getElementById('settingsOverviewNetwork');
+
+    if (typeEl) {
+        typeEl.textContent = BLIND_TYPE_LABELS[BlindState.blindType] || 'Blind';
+    }
+
+    if (motionEl) {
+        if (BlindState.isCalibrated === true) {
+            motionEl.textContent = 'Motion ready';
+            motionEl.classList.add('strong');
+        } else if (BlindState.isCalibrated === false) {
+            motionEl.textContent = 'Limits needed';
+            motionEl.classList.remove('strong');
+        } else {
+            motionEl.textContent = 'Motion checking';
+            motionEl.classList.remove('strong');
+        }
+    }
+
+    if (networkEl) {
+        const ssid = BlindState.ssid || (BlindState.deviceId ? localStorage.getItem(`last-wifi-ssid-${BlindState.deviceId}`) : '');
+        if (BlindState.isOnline) {
+            networkEl.textContent = ssid || 'Online';
+            networkEl.classList.add('strong');
+        } else {
+            networkEl.textContent = 'Offline';
+            networkEl.classList.remove('strong');
+        }
     }
 }

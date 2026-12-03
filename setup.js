@@ -340,13 +340,17 @@ const BLEConnection = {
                 const val = await this.charDeviceId.readValue();
                 const rawId = new TextDecoder().decode(val);
                 // CRITICAL: Strictly sanitize ID from device (remove nulls/spaces)
-                SetupState.deviceId = rawId.toUpperCase().replace(/[^A-F0-9]/g, '');
+                const cleanId = rawId.toUpperCase().replace(/[^A-F0-9]/g, '');
+                if (!/^(?:[A-F0-9]{6}|[A-F0-9]{12})$/.test(cleanId)) {
+                    throw new Error('Device reported an invalid ID');
+                }
+                SetupState.deviceId = cleanId;
 
             } catch (e) {
                 // Fall back to the ID embedded in the advertised name. If neither
                 // source yields a real ID, leave it null — device registration is
                 // gated on a truthy ID, so a placeholder must never be invented.
-                const match = this.device.name.match(/Lumi(?:Bot|Blind)-([A-F0-9]+)/i);
+                const match = String(this.device.name || '').match(/(?:Zaylo|LumiBot|LumiBlind)-([A-F0-9]{6}|[A-F0-9]{12})/i);
                 SetupState.deviceId = match ? match[1].toUpperCase() : null;
             }
 
@@ -413,7 +417,9 @@ const BLEConnection = {
                     const status = e.target.value.getUint8(0);
                     this.handleStatus(status);
                 });
-            } catch (e) { }
+            } catch (e) { console.warn('[BLE] No Status char'); }
+
+            this._validateCapabilities();
 
             this.device.addEventListener('gattserverdisconnected', () => {
                 // Suppress warning if we expect a disconnect (provisioning/rebooting)
@@ -507,6 +513,32 @@ const BLEConnection = {
 
     _wifiAuthPromise: null,
 
+    _validateCapabilities() {
+        const required = {
+            motion: SetupState.deviceType === 'stepper' ? this.charStepperJog : this.charServo,
+            ssid: this.charSSID,
+            password: this.charPass,
+            config: this.charConfig,
+            status: this.charStatus
+        };
+        if (SetupState.deviceType === 'stepper') required.diagnostics = this.charDiagnostics;
+        const missing = Object.entries(required).filter(([, value]) => !value).map(([name]) => name);
+        if (missing.length) {
+            throw new Error(`Unsupported device firmware (missing: ${missing.join(', ')})`);
+        }
+        if (!/^(?:[A-F0-9]{6}|[A-F0-9]{12})$/.test(String(SetupState.deviceId || ''))) {
+            throw new Error('Device ID is unavailable');
+        }
+    },
+
+    _cancelWifiAuth(error = new Error('Wi-Fi provisioning cancelled')) {
+        const pending = this._wifiAuthPromise;
+        if (!pending) return;
+        this._wifiAuthPromise = null;
+        clearTimeout(pending.timeout);
+        pending.reject(error);
+    },
+
     handleStatus(status) {
         const names = ['IDLE', 'CONFIG', 'CONNECTING', 'CONNECTED', 'MQTT_OK', 'WIFI_FAIL', 'MQTT_FAIL'];
         // console.log('[BLE] Status:', names[status] || status);
@@ -516,16 +548,18 @@ const BLEConnection = {
         else if (status === 5) Toast.error('WiFi failed');
 
         if (this._wifiAuthPromise) {
-            if (status === 3 || status === 4) {
+            if (status === 4) {
                 clearTimeout(this._wifiAuthPromise.timeout);
                 const resolve = this._wifiAuthPromise.resolve;
                 this._wifiAuthPromise = null;
                 resolve();
-            } else if (status === 5) {
+            } else if (status === 5 || status === 6) {
                 clearTimeout(this._wifiAuthPromise.timeout);
                 const reject = this._wifiAuthPromise.reject;
                 this._wifiAuthPromise = null;
-                reject(new Error('Wi-Fi connection failed. Verify password.'));
+                reject(new Error(status === 6
+                    ? 'Wi-Fi connected, but the device could not reach its broker'
+                    : 'Wi-Fi connection failed. Verify password.'));
             }
         }
     },
@@ -552,10 +586,7 @@ const BLEConnection = {
             this._configAckWaiter.reject(new Error('Disconnected'));
             this._configAckWaiter = null;
         }
-        if (this._wifiAuthPromise) {
-            clearTimeout(this._wifiAuthPromise.timeout);
-            this._wifiAuthPromise = null;
-        }
+        this._cancelWifiAuth(new Error('Setup link disconnected'));
     },
 
     isConnected() {
@@ -599,18 +630,13 @@ const BLEConnection = {
 
     async sendWifiCredentials(ssid, password) {
         const encoder = new TextEncoder();
-        if (this.charSSID) await this.charSSID.writeValue(encoder.encode(ssid));
-
-        if (!this.charPass) {
-            // Unsecured network or no password char
-            return Promise.resolve();
+        if (!this.charSSID || !this.charPass || !this.charStatus) {
+            throw new Error('Device firmware cannot provision Wi-Fi');
         }
+        await this.charSSID.writeValue(encoder.encode(ssid));
 
         // Clean up any old pending promise
-        if (this._wifiAuthPromise) {
-            clearTimeout(this._wifiAuthPromise.timeout);
-            this._wifiAuthPromise = null;
-        }
+        this._cancelWifiAuth(new Error('Superseded by a newer Wi-Fi attempt'));
 
         return new Promise((resolve, reject) => {
             const timeout = setTimeout(() => {
@@ -629,7 +655,7 @@ const BLEConnection = {
     },
 
     async sendConfig(config) {
-        if (!this.charConfig) return;
+        if (!this.charConfig) throw new Error('Device firmware cannot receive configuration');
         const encoder = new TextEncoder();
         const json = JSON.stringify(config);
         await this.charConfig.writeValue(encoder.encode(json));
@@ -676,7 +702,20 @@ const BLEConnection = {
             }, timeoutMs);
             this._configAckWaiter = { resolve, reject, timeout };
         });
-        await this.charConfig.writeValue(new TextEncoder().encode(JSON.stringify(config)));
+        try {
+            await this.charConfig.writeValue(new TextEncoder().encode(JSON.stringify(config)));
+        } catch (error) {
+            const waiter = this._configAckWaiter;
+            if (waiter) {
+                clearTimeout(waiter.timeout);
+                this._configAckWaiter = null;
+                // Attach a rejection handler before rejecting the separate ack
+                // promise so a failed GATT write cannot create an unhandled rejection.
+                ackPromise.catch(() => {});
+                waiter.reject(error);
+            }
+            throw error;
+        }
         return ackPromise;
     },
 
@@ -884,14 +923,15 @@ const WifiDirectConnection = {
                                 status.style.display = 'block';
                                 status.textContent = `Waiting for LumiBlind-${cleanId} to come online...`;
                             }
-                            const verified = await this._verifyPortalDeviceOnline(cleanId, status);
-                            if (!verified) {
+                            const verification = await this._verifyPortalDeviceOnline(cleanId, status);
+                            if (!verification || verification.verified !== true) {
                                 if (status) status.textContent = 'The blind was not seen online yet. Confirm it joined your home Wi-Fi, then try again.';
                                 Toast.error('Blind not verified online yet');
                                 return false;
                             }
-                            SetupState.deviceId = cleanId;
-                            await this._registerPortalDevice(cleanId);
+                            const verifiedId = verification.deviceId || cleanId;
+                            SetupState.deviceId = verifiedId;
+                            await this._registerPortalDevice(verifiedId);
                             finished = true;
                             Toast.success('Blind verified online. Calibration required next.');
                             Modal.close();
@@ -900,12 +940,12 @@ const WifiDirectConnection = {
                             const finalId = document.getElementById('finalDeviceId');
                             const finalWifi = document.getElementById('finalWifi');
                             const finalName = document.getElementById('finalDeviceName');
-                            if (finalId) finalId.textContent = cleanId;
+                            if (finalId) finalId.textContent = verifiedId;
                             if (finalWifi) finalWifi.textContent = "Verified online; calibration required";
-                            if (finalName) finalName.textContent = `Blinds-${cleanId}`;
+                            if (finalName) finalName.textContent = `Blinds-${verifiedId}`;
                             applyDeviceTypeFlow();
                             goToStep(5);
-                            setTimeout(() => { window.location.href = `blind-device.html?id=${encodeURIComponent(cleanId)}&calibrate=1`; }, 1200);
+                            setTimeout(() => { window.location.href = `blind-device.html?id=${encodeURIComponent(verifiedId)}&calibrate=1`; }, 1200);
                             resolve(false); // setup completed out-of-band; no live link
                             return false;
                         }
@@ -925,8 +965,8 @@ const WifiDirectConnection = {
 
     async _verifyPortalDeviceOnline(cleanId, statusEl) {
         if (typeof MQTTClient === 'undefined') return false;
-        const id = String(cleanId || '').toUpperCase();
-        if (!/^[A-F0-9]{6}$/.test(id)) return false;
+        const id = String(cleanId || '').toUpperCase().replace(/[^A-F0-9]/g, '');
+        if (!/^[A-F0-9]{6}$|^[A-F0-9]{12}$/.test(id)) return { verified: false };
 
         try {
             if (!MQTTClient.connected) {
@@ -935,32 +975,49 @@ const WifiDirectConnection = {
             }
         } catch (e) {
             console.warn('[Setup] MQTT verification connect failed:', e);
-            return false;
+            return { verified: false };
         }
 
         return new Promise(resolve => {
             let settled = false;
             let poll = null;
             let timer = null;
-            const finish = (ok) => {
+            const wildcardStateTopic = id.length === 6 ? 'lumibot/+/state' : null;
+            const finish = (result) => {
                 if (settled) return;
                 settled = true;
                 clearTimeout(timer);
                 clearInterval(poll);
                 MQTTClient.off('onStateUpdate', onState);
-                resolve(!!ok);
+                if (wildcardStateTopic && MQTTClient.connected && MQTTClient.client) {
+                    try { MQTTClient.client.unsubscribe(wildcardStateTopic); } catch (e) {}
+                }
+                resolve(result && result.verified === true ? result : { verified: false });
             };
-            const inspect = (state) => {
+            const matchingId = (value) => {
+                const candidate = String(value || '').toUpperCase().replace(/[^A-F0-9]/g, '');
+                if (!candidate) return null;
+                if (candidate === id) return candidate;
+                if (id.length === 6 && candidate.length === 12 && candidate.endsWith(id)) return candidate;
+                return null;
+            };
+            const inspect = (state, topicDeviceId) => {
                 if (!state || typeof state !== 'object') return false;
-                if (state.deviceId && String(state.deviceId).toUpperCase() !== id) return false;
+                const topicMatch = matchingId(topicDeviceId);
+                const reportedMatch = matchingId(state.deviceId);
+                if (!topicMatch && !reportedMatch) return false;
+                const verifiedId = reportedMatch || topicMatch || id;
                 if (statusEl) statusEl.textContent = state.isCalibrated === true
                     ? 'Blind verified online.'
                     : 'Blind verified online. Calibration is still required.';
-                return true;
+                return { verified: true, deviceId: verifiedId };
             };
-            const onState = (deviceId, state) => {
-                if (String(deviceId || '').toUpperCase() !== id) return;
-                if (inspect(state)) finish(true);
+            const verificationStartedAt = Date.now();
+            const onState = (deviceId, state, meta = {}) => {
+                if (meta.source !== 'mqtt' || meta.messageType !== 'state' ||
+                    meta.retained === true || Number(meta.receivedAt) < verificationStartedAt) return;
+                const result = inspect(state, deviceId);
+                if (result) finish(result);
             };
             const requestState = () => {
                 if (!MQTTClient.connected) return;
@@ -969,10 +1026,12 @@ const WifiDirectConnection = {
 
             MQTTClient.on('onStateUpdate', onState);
             MQTTClient.subscribeDevice(id);
-            if (inspect(MQTTClient.getDeviceState(id))) finish(true);
+            if (wildcardStateTopic && MQTTClient.connected && MQTTClient.client) {
+                try { MQTTClient.client.subscribe(wildcardStateTopic, { qos: 1 }); } catch (e) {}
+            }
             requestState();
             poll = setInterval(requestState, 1500);
-            timer = setTimeout(() => finish(false), 45000);
+            timer = setTimeout(() => finish(null), 45000);
         });
     },
 
@@ -1009,11 +1068,11 @@ const WifiDirectConnection = {
                 await DeviceService.init();
                 await DeviceService.addDeviceReliably(homeId, device);
             } else if (typeof DeviceService !== 'undefined') {
-                DeviceService.queuePendingRegistration(device);
+                DeviceService.queuePendingRegistration(device, window.activeHomeId || null);
             }
         } catch (e) {
             console.warn('[Setup] Firebase sync failed — queued for retry on next load:', e);
-            if (typeof DeviceService !== 'undefined') DeviceService.queuePendingRegistration(device);
+            if (typeof DeviceService !== 'undefined') DeviceService.queuePendingRegistration(device, window.activeHomeId || null);
         }
     },
 
@@ -1307,7 +1366,17 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (user) {
                     await HomeService.init();
                     const homeId = await HomeService.getActiveHome(user.uid);
-                    if (typeof DeviceList !== 'undefined') DeviceList.setHome(homeId);
+                    if (homeId) {
+                        window.activeHomeId = homeId;
+                        if (typeof DeviceList !== 'undefined') DeviceList.setHome(homeId);
+                        if (typeof DeviceService !== 'undefined') {
+                            await DeviceService.init();
+                            await Promise.allSettled([
+                                DeviceService.flushPendingRegistrations(homeId),
+                                DeviceService.flushPendingUpdates(homeId)
+                            ]);
+                        }
+                    }
                 }
             }
         } catch (e) {
@@ -1346,6 +1415,7 @@ document.addEventListener('DOMContentLoaded', () => {
             connectionCards.forEach(c => c.classList.remove('selected'));
             card.classList.add('selected');
             SetupState.connectionMethod = card.dataset.method;
+            if (card.dataset.deviceType) SetupState.deviceType = card.dataset.deviceType;
             if (step1Next) step1Next.disabled = false;
         });
     });
@@ -1873,11 +1943,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 Toast.info('Sending Wi-Fi credentials...');
                 
                 // Block and wait for device to confirm connection success
-                await ActiveConnection.sendWifiCredentials(SetupState.selectedNetwork.ssid, password);
-
-                // Set provisioning flag to true so we don't show "Disconnected" error when device reboots
                 ActiveConnection.setProvisioning(true);
+                await ActiveConnection.sendWifiCredentials(SetupState.selectedNetwork.ssid, password);
             } catch (e) {
+                ActiveConnection.setProvisioning(false);
                 console.warn('[Setup] WiFi connection failed:', e);
                 Toast.error(e.message || 'Wi-Fi connection failed. Verify password.');
                 btn?.classList.remove('loading');
@@ -1949,12 +2018,16 @@ document.addEventListener('DOMContentLoaded', () => {
             //    sync is the fallback if this link can't carry it.
             if (ActiveConnection.isConnected()) {
                 try {
-                    await ActiveConnection.sendConfig(spBuildDeviceConfigPayload());
+                    await ActiveConnection.sendConfigAcked(spBuildDeviceConfigPayload(), 8000);
                     // Brief gap so the firmware applies the config in its own loop
                     // iteration and the GATT queue clears before the credential writes.
                     await new Promise(r => setTimeout(r, 350));
                 } catch (cfgErr) {
-                    console.warn('[Setup] Config push over setup link failed (MQTT sync will retry):', cfgErr);
+                    console.warn('[Setup] Config push was not confirmed:', cfgErr);
+                    Toast.error(cfgErr.message || 'The blind did not confirm its configuration. Please retry.');
+                    btn?.classList.remove('loading');
+                    if (btn) btn.disabled = false;
+                    return;
                 }
             }
 
@@ -1962,10 +2035,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (ActiveConnection.isConnected() && SetupState.selectedNetwork) {
                 try {
                     Toast.info('Connecting your blind to Wi-Fi and verifying...');
+                    ActiveConnection.setProvisioning(true);
                     await ActiveConnection.sendWifiCredentials(
                         SetupState.selectedNetwork.ssid, SetupState.wifiPassword || '');
-                    ActiveConnection.setProvisioning(true);
                 } catch (e) {
+                    ActiveConnection.setProvisioning(false);
                     console.warn('[Setup] Stepper WiFi connection failed:', e);
                     Toast.error(e.message || 'Wi-Fi connection failed — check the password and try again.');
                     btn?.classList.remove('loading');
@@ -2005,21 +2079,23 @@ document.addEventListener('DOMContentLoaded', () => {
             const user = Auth.getUser();
 
             if (user) {
-                // Resolve active home right before saving
-                (async () => {
-                    try {
-                        await HomeService.init();
-                        const homeId = await HomeService.getActiveHome(user.uid);
-                        await DeviceService.init();
-                        const ok = await DeviceService.addDeviceReliably(homeId, device);
-                        if (ok) console.log('[Setup] Device synced to Firebase:', customName);
-                    } catch (e) {
-                        console.warn('[Setup] Firebase sync failed — queued for retry on next load:', e);
-                        DeviceService.queuePendingRegistration(device);
-                    }
-                })();
+                // Resolve and persist before declaring setup complete. A failed
+                // write remains durably scoped to this exact account/home.
+                let homeId = window.activeHomeId || null;
+                try {
+                    await HomeService.init();
+                    homeId = homeId || await HomeService.getActiveHome(user.uid);
+                    await DeviceService.init();
+                    const ok = await DeviceService.addDeviceReliably(homeId, device);
+                    if (ok) console.log('[Setup] Device synced to Firebase:', customName);
+                    else Toast.warning('Device configured; cloud registration will retry');
+                } catch (e) {
+                    console.warn('[Setup] Firebase sync failed — queued for retry:', e);
+                    DeviceService.queuePendingRegistration(device, homeId);
+                    Toast.warning('Device configured; cloud registration will retry');
+                }
             } else if (typeof DeviceService !== 'undefined') {
-                DeviceService.queuePendingRegistration(device);
+                DeviceService.queuePendingRegistration(device, window.activeHomeId || null);
             }
         }
 
@@ -2231,9 +2307,9 @@ function spNavGroup(key, opts = {}) {
 function spBuildPerfStep() {
     const cards = [
         { id: 'slow',    icon: SP_ICONS.slow,     name: 'Quiet',    tag: 'Whisper-quiet and gentle on the mechanism', bars: [9, 12, 10, 13] },
-        { id: 'default', icon: SP_ICONS.balanced, name: 'Default', tag: 'A balanced blend of speed and quietness', bars: [11, 17, 14, 19], rec: true },
-        { id: 'fast',    icon: SP_ICONS.fast,     name: 'Fast',    tag: 'Reaches position quickly with more drive', bars: [16, 23, 19, 26] },
-        { id: 'max',     icon: SP_ICONS.gauge,    name: 'Max Speed',tag: 'Maximum power and physical velocity', bars: [22, 28, 24, 30] }
+        { id: 'default', icon: SP_ICONS.balanced, name: 'Balanced', tag: 'Recommended mix of smoothness, speed, and noise', bars: [11, 17, 14, 19], rec: true },
+        { id: 'fast',    icon: SP_ICONS.fast,     name: 'Quick',    tag: 'Faster travel while still feeling controlled', bars: [16, 23, 19, 26] },
+        { id: 'max',     icon: SP_ICONS.gauge,    name: 'Very fast', tag: 'Fastest movement for lighter, well-aligned blinds', bars: [22, 28, 24, 30] }
     ];
     return `
         <div class="step" data-step="perf">
@@ -3399,7 +3475,8 @@ function spPopulateSummary() {
         else section.appendChild(box);
     }
     const presetKey = SPEED_PRESETS[SetupState.speedPreset] ? SetupState.speedPreset : 'default';
-    const speedLabel = presetKey.charAt(0).toUpperCase() + presetKey.slice(1);
+    const speedLabels = { slow: 'Quiet', default: 'Balanced', fast: 'Quick', max: 'Very fast' };
+    const speedLabel = speedLabels[presetKey] || 'Balanced';
     const enabledAutos = SP_AUTOMATIONS.filter(a => SetupState.rules[a.rule]);
 
     const rows = [];

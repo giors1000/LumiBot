@@ -13,7 +13,7 @@
         })();
     </script>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
@@ -63,8 +63,8 @@
     </style>
 
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=412.2">
-    <link rel="stylesheet" href="diagnostics.css?v=2.1.0">
+    <link rel="stylesheet" href="styles.css?v=2.8.7">
+    <link rel="stylesheet" href="diagnostics.css?v=2.8.7">
 </head>
 
 <body>
@@ -352,6 +352,14 @@
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Reconnects</span></div>
                             <div class="settings-row-value"><span class="highlight-val" id="val-mqttReconnects">0</span></div>
+                        </div>
+                        <div class="settings-row">
+                            <div class="settings-row-left"><span class="settings-row-label">Last Connection Result</span></div>
+                            <div class="settings-row-value"><span id="val-mqttLastState">--</span></div>
+                        </div>
+                        <div class="settings-row">
+                            <div class="settings-row-left"><span class="settings-row-label">Packet Buffer</span></div>
+                            <div class="settings-row-value"><span class="status-badge" id="val-mqttBuffer"><span class="status-badge-dot"></span> --</span></div>
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Publish OK</span></div>
@@ -716,17 +724,8 @@
                 <div class="section-body" id="body-adv-control">
                     <div class="glass-card settings-card" id="zaylo-adv-settings">
                         <div class="settings-row">
-                            <div class="settings-row-left">
-                                <span class="settings-row-label">Radar Sensitivity</span>
-                                <span class="settings-row-sublabel">Adjust presence detection</span>
-                            </div>
-                            <div class="settings-row-value">
-                                <input type="range" min="0" max="100" value="50" style="width: 100px;">
-                            </div>
-                        </div>
-                        <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Night Lock Timeout</span></div>
-                            <div class="settings-row-value"><input type="number" id="input-nightLockTimeout" value="15" style="width: 60px; text-align: center; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px;"> <span style="color:var(--text-secondary); font-size:12px;">min</span></div>
+                            <div class="settings-row-value"><input type="number" id="input-nightLockTimeout" value="15" min="1" max="1440" style="width: 60px; text-align: center; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px;"> <span style="color:var(--text-secondary); font-size:12px;">min</span></div>
                         </div>
                     </div>
                     <div class="glass-card settings-card" id="stepper-adv-settings" style="display: none;">
@@ -735,21 +734,11 @@
                                 <span class="settings-row-label">Sunset Offset</span>
                                 <span class="settings-row-sublabel">Close earlier/later than sunset</span>
                             </div>
-                            <div class="settings-row-value"><input type="number" id="input-sunsetOffset" value="0" style="width: 60px; text-align: center; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px;"> <span style="color:var(--text-secondary); font-size:12px;">min</span></div>
-                        </div>
-                        <div class="settings-row">
-                            <div class="settings-row-left"><span class="settings-row-label">Stall Sensitivity</span></div>
-                            <div class="settings-row-value">
-                                <select id="input-stallSensitivity" style="border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px;">
-                                    <option value="0">Low</option>
-                                    <option value="1" selected>Medium</option>
-                                    <option value="2">High</option>
-                                </select>
-                            </div>
+                            <div class="settings-row-value"><input type="number" id="input-sunsetOffset" value="0" min="-120" max="120" step="5" style="width: 60px; text-align: center; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px;"> <span style="color:var(--text-secondary); font-size:12px;">min</span></div>
                         </div>
                     </div>
                     <div style="margin-top: 10px; text-align: right;">
-                        <button class="btn btn-primary" id="saveAdvSettingsBtn" style="padding: 8px 16px; font-size: 13px;">Save Adjustments</button>
+                        <button class="btn btn-primary" id="saveAdvSettingsBtn" style="padding: 8px 16px; font-size: 13px;">Send Adjustments</button>
                     </div>
                 </div>
             </div>
@@ -853,13 +842,14 @@
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.1.0/paho-mqtt.min.js"></script>
+    <script src="paho-mqtt.min.js"></script>
 
-    <script src="app.js?v=412.0"></script>
-    <script src="auth.js?v=412.0"></script>
-    <script src="mqtt.js?v=447.0"></script>
-    <script src="device-service.js?v=446.0"></script>
-    <script src="state-store.js?v=412.0"></script>
-    <script src="diagnostics.js?v=2.1.1"></script>
+    <script src="app.js?v=2.8.7"></script>
+    <script src="auth.js?v=2.8.7"></script>
+    <script src="runtime-config.js?v=2.8.7"></script>
+    <script src="mqtt.js?v=2.8.7"></script>
+    <script src="device-service.js?v=2.8.7"></script>
+    <script src="state-store.js?v=2.8.7"></script>
+    <script src="diagnostics.js?v=2.8.7"></script>
 </body>
 </html>

@@ -13,9 +13,14 @@ const StateStore = (function () {
     const STORAGE_KEY = 'zaylo-state-store';
     let stateCache = {};
     const listeners = {};
+    let persistTimer = null;
 
     // ── Persistence Layer ──────────────────────────────────────
-    function _persist() {
+    function _persistNow() {
+        if (persistTimer) {
+            clearTimeout(persistTimer);
+            persistTimer = null;
+        }
         try {
             sessionStorage.setItem(STORAGE_KEY, JSON.stringify(stateCache));
         } catch (e) {
@@ -23,11 +28,29 @@ const StateStore = (function () {
         }
     }
 
+    function _persist() {
+        if (persistTimer) return;
+        persistTimer = setTimeout(_persistNow, 500);
+    }
+
     function _restore() {
         try {
             const saved = sessionStorage.getItem(STORAGE_KEY);
             if (saved) {
-                stateCache = JSON.parse(saved);
+                const parsed = JSON.parse(saved);
+                if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                    throw new Error('Stored state cache is not an object');
+                }
+                stateCache = parsed;
+                // A persisted snapshot is useful for an immediate render, but it
+                // cannot prove that the device is online in this browser session.
+                // Never carry liveness timestamps/status across a page reload.
+                Object.values(stateCache).forEach(state => {
+                    if (!state || typeof state !== 'object') return;
+                    state._online = undefined;
+                    state._cacheIncomplete = true;
+                    delete state._lastLiveStateAt;
+                });
                 console.info('[StateStore] Restored', Object.keys(stateCache).length, 'device state(s) from session');
             }
         } catch (e) {
@@ -45,12 +68,24 @@ const StateStore = (function () {
          * @param {string} deviceId 
          * @param {object} newState 
          */
-        update: function (deviceId, newState) {
-            if (!deviceId || !newState) return;
+        update: function (deviceId, newState, meta = {}) {
+            if (!deviceId || !newState || typeof newState !== 'object' || Array.isArray(newState)) return;
 
             if (!stateCache[deviceId]) {
                 stateCache[deviceId] = {};
             }
+
+            const previousState = {
+                ...stateCache[deviceId],
+                config: stateCache[deviceId].config ? { ...stateCache[deviceId].config } : undefined,
+                rules: stateCache[deviceId].rules ? { ...stateCache[deviceId].rules } : undefined,
+                sleepHistory: Array.isArray(stateCache[deviceId].sleepHistory)
+                    ? stateCache[deviceId].sleepHistory.map(entry => ({ ...entry }))
+                    : stateCache[deviceId].sleepHistory,
+                sleepHistoryTombstones: Array.isArray(stateCache[deviceId].sleepHistoryTombstones)
+                    ? stateCache[deviceId].sleepHistoryTombstones.map(entry => ({ ...entry }))
+                    : stateCache[deviceId].sleepHistoryTombstones
+            };
 
             // Preserve old nested objects before shallow merge
             const oldConfig = stateCache[deviceId].config ? { ...stateCache[deviceId].config } : null;
@@ -67,12 +102,36 @@ const StateStore = (function () {
                 stateCache[deviceId].rules = { ...(oldRules || {}), ...(newState.rules || {}) };
             }
 
+            const event = {
+                source: meta.source || 'local',
+                messageType: meta.messageType || null,
+                retained: meta.retained === true,
+                receivedAt: Number(meta.receivedAt) || Date.now(),
+                fields: Array.isArray(meta.fields) ? [...meta.fields] : Object.keys(newState),
+                payload: meta.payload,
+                previousState
+            };
+
+            // Only a live, non-retained state packet makes a cached snapshot
+            // complete. Availability alone confirms connectivity, not state.
+            if (event.source === 'mqtt' &&
+                event.messageType === 'state' &&
+                !event.retained) {
+                stateCache[deviceId]._cacheIncomplete = false;
+            }
+
             // Persist to sessionStorage
             _persist();
 
             // Notify all subscribers
             if (listeners[deviceId]) {
-                listeners[deviceId].forEach(callback => callback(stateCache[deviceId]));
+                listeners[deviceId].forEach(callback => {
+                    try {
+                        callback(stateCache[deviceId], event);
+                    } catch (error) {
+                        console.error('[StateStore] Subscriber failed:', error);
+                    }
+                });
             }
 
             // --- Trigger Automation Engine Reactively ---
@@ -84,9 +143,14 @@ const StateStore = (function () {
                     : true; // Fallback: always evaluate if method doesn't exist
 
                 if (shouldEvaluate && !StateStore._evalTimer) {
-                    StateStore._evalTimer = setTimeout(() => {
-                        AutomationEngine.evaluate();
-                        StateStore._evalTimer = null;
+                    StateStore._evalTimer = setTimeout(async () => {
+                        try {
+                            await AutomationEngine.evaluate();
+                        } catch (error) {
+                            console.error('[StateStore] Automation evaluation failed:', error);
+                        } finally {
+                            StateStore._evalTimer = null;
+                        }
                     }, 100);
                 }
             }
@@ -111,7 +175,19 @@ const StateStore = (function () {
             // Immediately fire callback if we already have state
             if (stateCache[deviceId]) {
                 // Use setTimeout to ensure callback is always asynchronous, preventing UI lockups on registration
-                timerId = setTimeout(() => callback(stateCache[deviceId]), 0);
+                timerId = setTimeout(() => {
+                    try {
+                        callback(stateCache[deviceId], {
+                            source: 'restore',
+                            messageType: 'cache',
+                            retained: true,
+                            receivedAt: Date.now(),
+                            fields: Object.keys(stateCache[deviceId])
+                        });
+                    } catch (error) {
+                        console.error('[StateStore] Subscriber failed:', error);
+                    }
+                }, 0);
             }
 
             // Return unsubscribe function
@@ -130,13 +206,33 @@ const StateStore = (function () {
             return stateCache[deviceId] || null;
         },
 
+        flush: function () {
+            _persistNow();
+        },
+
         /**
          * Clear all state and listeners (for logout/reset)
          */
         clear: function () {
+            if (persistTimer) {
+                clearTimeout(persistTimer);
+                persistTimer = null;
+            }
             Object.keys(stateCache).forEach(k => delete stateCache[k]);
             Object.keys(listeners).forEach(k => delete listeners[k]);
             try { sessionStorage.removeItem(STORAGE_KEY); } catch (e) {}
         }
     };
 })();
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', () => StateStore.flush());
+}
+
+if (typeof window !== 'undefined') {
+    window.StateStore = StateStore;
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { StateStore };
+}

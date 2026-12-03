@@ -16,7 +16,7 @@
         })();
     </script>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
@@ -37,7 +37,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=412.2">
+    <link rel="stylesheet" href="styles.css?v=2.8.7">
 
     <style>
         /* Device Page Styles */
@@ -2686,6 +2686,7 @@
                             </div>
                         </div>
 
+
                         <div class="settings-row" style="flex-direction: column; align-items: stretch;">
                             <label for="entrySensSlider">Entry sensitivity <span id="entrySensValue">--</span></label>
                             <input id="entrySensSlider" type="range" min="0" max="100" step="1" disabled>
@@ -3165,14 +3166,15 @@
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics-compat.js" defer></script>
-    <script src="app.js?v=411.0" defer></script>
-    <script src="auth.js?v=411.0" defer></script>
-    <script src="state-store.js?v=411.0" defer></script>
-    <script src="device-service.js?v=446.0" defer></script>
-    <script src="home-service.js?v=411.0" defer></script>
-    <script src="mqtt.js?v=447.0" defer></script>
-    <script src="automation-engine.js?v=411.0" defer></script>
-    <script src="device.js?v=412.0" defer></script>
+    <script src="app.js?v=2.8.7" defer></script>
+    <script src="auth.js?v=2.8.7" defer></script>
+    <script src="state-store.js?v=2.8.7" defer></script>
+    <script src="device-service.js?v=2.8.7" defer></script>
+    <script src="home-service.js?v=2.8.7" defer></script>
+    <script src="runtime-config.js?v=2.8.7" defer></script>
+    <script src="mqtt.js?v=2.8.7" defer></script>
+    <script src="automation-engine.js?v=2.8.7" defer></script>
+    <script src="device.js?v=2.8.7" defer></script>
 
     <!-- Loading Splash (referenced by device.js as #initialLoader) -->
     <div id="initialLoader" style="position:fixed;inset:0;background:var(--bg-primary);z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity 0.35s ease,visibility 0.35s ease;">
@@ -3187,7 +3189,7 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js?v=432')
+                navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
                     .then(reg => console.log('[SW] Registered:', reg.scope))
                     .catch(err => console.warn('[SW] Registration failed:', err));
             });

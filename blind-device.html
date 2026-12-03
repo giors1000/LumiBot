@@ -36,7 +36,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=412.2">
+    <link rel="stylesheet" href="styles.css?v=2.8.7">
 
     <style>
         /* ============================================
@@ -164,8 +164,8 @@
             position: relative;
             top: auto;
             left: auto;
-            width: 42px;
-            height: 42px;
+            width: 44px;
+            height: 44px;
             flex-shrink: 0;
             /* Prevent shrinking */
             border-radius: 14px;
@@ -3950,11 +3950,14 @@
         }
 
         .blind-slider {
-            height: 10px;
-            border-radius: 6px;
-            box-shadow:
-                inset 0 1px 3px rgba(0, 0, 0, 0.45),
-                inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+            height: 44px;
+            border-radius: 22px;
+            background-size: 100% 10px !important;
+            background-repeat: no-repeat !important;
+            background-position: center !important;
+            box-shadow: none;
+            cursor: pointer;
+            touch-action: pan-y;
         }
 
         .blind-slider::-webkit-slider-thumb {
@@ -4325,6 +4328,15 @@
             .sunlight-beam,
             .status-dot.online {
                 animation: none !important;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .ambient-orb {
+                animation: none !important;
+                filter: blur(118px);
+                opacity: 0.09;
+                will-change: auto;
             }
         }
 
@@ -5696,6 +5708,814 @@
             color: var(--text-secondary);
         }
 
+        /* ============================================
+           Settings polish pass
+           ============================================ */
+        #settings-panel {
+            max-width: 720px;
+            margin: 0 auto;
+        }
+
+        #settings-panel .settings-group {
+            margin-bottom: clamp(14px, 4vw, 18px);
+        }
+
+        .settings-overview-card {
+            position: relative;
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 14px;
+            padding: 16px;
+            margin-bottom: 18px;
+            border-radius: 22px;
+            background:
+                linear-gradient(135deg, rgba(20, 184, 166, 0.14), rgba(59, 130, 246, 0.055)),
+                var(--bg-card-gradient);
+            border: 1px solid rgba(20, 184, 166, 0.22);
+            border-top-color: rgba(94, 234, 212, 0.28);
+            box-shadow: var(--shadow-md), 0 0 26px rgba(20, 184, 166, 0.08);
+            overflow: hidden;
+        }
+
+        .settings-overview-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 15px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--blind-accent-light);
+            background: rgba(20, 184, 166, 0.11);
+            border: 1px solid rgba(20, 184, 166, 0.24);
+        }
+
+        .settings-overview-icon svg {
+            width: 22px;
+            height: 22px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.2;
+        }
+
+        .settings-overview-title {
+            font-size: 18px;
+            font-weight: 800;
+            line-height: 1.15;
+            color: var(--text-primary);
+        }
+
+        .settings-overview-subtitle {
+            margin-top: 3px;
+            font-size: 13px;
+            line-height: 1.35;
+            color: var(--text-secondary);
+        }
+
+        .settings-overview-chips {
+            grid-column: 1 / -1;
+            display: flex;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 1px;
+            scrollbar-width: none;
+        }
+
+        .settings-overview-chips::-webkit-scrollbar {
+            display: none;
+        }
+
+        .settings-overview-chip {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            min-height: 32px;
+            padding: 6px 10px;
+            border-radius: 999px;
+            color: var(--text-secondary);
+            background: rgba(255, 255, 255, 0.045);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .settings-overview-chip.strong {
+            color: var(--blind-accent-light);
+            border-color: rgba(20, 184, 166, 0.24);
+            background: rgba(20, 184, 166, 0.09);
+        }
+
+        #settings-panel .settings-list {
+            background: rgba(18, 18, 28, 0.74);
+            border-radius: 22px;
+        }
+
+        #settings-panel .setting-item {
+            min-height: 74px;
+            padding: 14px clamp(14px, 4.2vw, 18px);
+            gap: 12px;
+        }
+
+        #settings-panel .setting-label {
+            font-size: 15px;
+            line-height: 1.22;
+            font-weight: 800;
+            letter-spacing: 0;
+        }
+
+        #settings-panel .setting-sublabel {
+            font-size: 13px;
+            line-height: 1.35;
+            color: var(--text-secondary);
+        }
+
+        #settings-panel .setting-value {
+            max-width: min(38vw, 180px);
+            justify-content: flex-end;
+            text-align: right;
+            line-height: 1.2;
+            color: var(--text-secondary);
+        }
+
+        #settings-panel .setting-value > span:first-child:not(.chevron) {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        #settings-panel .settings-group-header {
+            min-height: 70px;
+            padding: 14px 16px;
+            gap: 12px;
+        }
+
+        #settings-panel .settings-group-header-left {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .settings-group-heading-copy {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .settings-group-subtitle {
+            font-size: 12px;
+            line-height: 1.3;
+            color: var(--text-secondary);
+            white-space: normal;
+        }
+
+        #settings-panel .settings-group-header .settings-group-title {
+            font-size: 13px !important;
+            line-height: 1.18;
+            letter-spacing: 0.02em !important;
+            text-transform: none !important;
+            white-space: normal;
+        }
+
+        #settings-panel .settings-group-header-right {
+            gap: 8px;
+        }
+
+        #settings-panel .settings-group-badge {
+            max-width: 112px;
+            min-height: 28px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 5px 9px;
+            border-radius: 999px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .calibration-tools {
+            gap: 12px;
+        }
+
+        .calibration-tools-header {
+            justify-content: flex-start;
+            align-items: center;
+        }
+
+        .calibration-tools-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .calibration-tool-stat {
+            min-height: 64px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .calibration-nudge-row {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .matter-setting-card {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 14px;
+            padding: 16px;
+            cursor: default;
+        }
+
+        .matter-setting-card:active {
+            transform: none;
+        }
+
+        .matter-row,
+        .matter-connected-row,
+        .matter-code-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            width: 100%;
+        }
+
+        .matter-panel-section {
+            border-top: 1px solid var(--border-glass);
+            padding-top: 14px;
+        }
+
+        .matter-qr-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            margin: 14px 0;
+        }
+
+        .matter-qr-box {
+            width: min(160px, 46vw);
+            height: min(160px, 46vw);
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-glass);
+            border-radius: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .matter-code-row {
+            padding: 10px 12px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-glass);
+        }
+
+        .matter-code-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-tertiary);
+            font-weight: 800;
+        }
+
+        .matter-code-value {
+            display: block;
+            margin-top: 2px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 15px;
+            font-weight: 800;
+            color: var(--blind-accent-light);
+            letter-spacing: 0.04em;
+        }
+
+        .settings-inline-action {
+            min-height: 36px;
+            padding: 7px 12px;
+            border-radius: 12px;
+            border: 1px solid var(--border-glass);
+            background: var(--bg-glass-strong);
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-weight: 800;
+            transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+        }
+
+        .settings-inline-action.primary {
+            color: white;
+            background: var(--blind-accent-gradient);
+            border-color: transparent;
+        }
+
+        .settings-inline-action.danger {
+            color: var(--danger-light);
+            border-color: rgba(239, 68, 68, 0.24);
+            background: rgba(239, 68, 68, 0.1);
+        }
+
+        .settings-inline-action:active {
+            transform: scale(0.96);
+        }
+
+        .export-import-row {
+            padding: 14px;
+        }
+
+        .export-btn,
+        .import-btn {
+            min-height: 48px;
+            border-radius: 14px;
+        }
+
+        .danger-zone {
+            align-items: stretch;
+        }
+
+        .danger-zone .danger-btn {
+            width: 100%;
+            min-height: 48px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            border-radius: 14px;
+        }
+
+        @media (max-width: 420px) {
+            .calibration-tools-grid,
+            .calibration-nudge-row {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (max-width: 360px) {
+            #settings-panel .setting-item {
+                align-items: flex-start;
+            }
+
+            #settings-panel .setting-icon-wrapper {
+                width: 36px;
+                height: 36px;
+            }
+
+            #settings-panel .setting-value {
+                max-width: 32vw;
+                font-size: 12px;
+            }
+
+            .calibration-tools-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        [data-theme="light"] .settings-overview-card {
+            background:
+                linear-gradient(135deg, rgba(20, 184, 166, 0.11), rgba(59, 130, 246, 0.045)),
+                rgba(255, 255, 255, 0.9);
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+        }
+
+        [data-theme="light"] .settings-overview-chip,
+        [data-theme="light"] .matter-code-row {
+            background: rgba(15, 23, 42, 0.035);
+            border-color: rgba(15, 23, 42, 0.07);
+        }
+
+        [data-theme="light"] #settings-panel .settings-list {
+            background: rgba(255, 255, 255, 0.82);
+            border: 1px solid rgba(15, 23, 42, 0.075);
+            box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+        }
+
+        [data-theme="light"] #settings-panel .setting-item {
+            border-bottom-color: rgba(15, 23, 42, 0.07);
+        }
+
+        [data-theme="light"] #settings-panel .matter-qr-box {
+            background: rgba(15, 23, 42, 0.035);
+            border-color: rgba(15, 23, 42, 0.07);
+        }
+
+        /* ============================================
+           Settings commercial polish pass
+           ============================================ */
+        #settings-panel {
+            width: min(100%, 720px);
+            padding-bottom: calc(156px + env(safe-area-inset-bottom));
+        }
+
+        #settings-panel .settings-section-heading {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin: 0 4px 10px;
+        }
+
+        #settings-panel .settings-section-heading .settings-group-title {
+            margin: 0;
+            padding-left: 0;
+        }
+
+        .settings-group-description {
+            margin: 0;
+            color: var(--text-secondary);
+            font-size: 12.5px;
+            line-height: 1.35;
+        }
+
+        #settings-panel .settings-overview-card {
+            grid-template-columns: auto 1fr;
+            align-items: center;
+            gap: 16px;
+            padding: clamp(18px, 5vw, 24px);
+            margin-bottom: 22px;
+            border-radius: 26px;
+            background:
+                radial-gradient(100% 130% at 0% 0%, rgba(45, 212, 191, 0.18), transparent 55%),
+                linear-gradient(145deg, rgba(19, 35, 43, 0.84), rgba(14, 16, 25, 0.88));
+            border-color: rgba(20, 184, 166, 0.28);
+            box-shadow:
+                0 20px 52px rgba(0, 0, 0, 0.26),
+                0 0 34px rgba(20, 184, 166, 0.10),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        }
+
+        #settings-panel .settings-overview-icon {
+            width: 54px;
+            height: 54px;
+            border-radius: 18px;
+            background:
+                linear-gradient(145deg, rgba(20, 184, 166, 0.18), rgba(20, 184, 166, 0.08));
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 10px 26px rgba(20, 184, 166, 0.12);
+        }
+
+        #settings-panel .settings-overview-icon svg {
+            width: 25px;
+            height: 25px;
+        }
+
+        #settings-panel .settings-overview-title {
+            font-size: 22px;
+            letter-spacing: 0;
+        }
+
+        #settings-panel .settings-overview-subtitle {
+            max-width: 38ch;
+            font-size: 13.5px;
+            line-height: 1.42;
+        }
+
+        #settings-panel .settings-overview-chips {
+            gap: 9px;
+            padding-top: 2px;
+        }
+
+        #settings-panel .settings-overview-chip {
+            min-height: 34px;
+            padding: 7px 12px;
+            font-size: 12px;
+            border-color: rgba(255, 255, 255, 0.10);
+            background: rgba(255, 255, 255, 0.055);
+        }
+
+        #settings-panel .type-selector-section {
+            margin-top: 8px;
+        }
+
+        #settings-panel .type-selector {
+            min-height: 82px;
+            padding: 6px;
+            border-radius: 24px;
+            border: 1px solid var(--border-glass);
+            background: rgba(255, 255, 255, 0.035);
+        }
+
+        #settings-panel .type-pill {
+            border-radius: 18px;
+        }
+
+        #settings-panel .type-btn {
+            min-height: 70px;
+            border-radius: 18px;
+            flex-direction: column;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 850;
+            letter-spacing: 0;
+            text-transform: uppercase;
+        }
+
+        #settings-panel .type-btn-icon svg,
+        #settings-panel .type-btn svg {
+            width: 24px;
+            height: 24px;
+        }
+
+        #settings-panel .settings-list {
+            border-radius: 24px;
+            background: rgba(18, 18, 28, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.085);
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+        }
+
+        #settings-panel .setting-item {
+            min-height: 78px;
+            padding: 14px clamp(14px, 4.4vw, 20px);
+            gap: 14px;
+        }
+
+        #settings-panel .setting-icon-wrapper {
+            width: 44px;
+            height: 44px;
+            border-radius: 16px;
+        }
+
+        #settings-panel .setting-icon-wrapper svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        #settings-panel .setting-label {
+            font-size: 15.5px;
+            letter-spacing: 0;
+        }
+
+        #settings-panel .setting-sublabel {
+            max-width: 34ch;
+            font-size: 13px;
+            line-height: 1.35;
+        }
+
+        #settings-panel .setting-value {
+            max-width: min(40vw, 190px);
+            gap: 7px;
+            color: var(--text-secondary);
+            font-weight: 800;
+        }
+
+        #settings-panel .setting-value > span:first-child:not(.chevron) {
+            padding: 5px 9px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.045);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+        }
+
+        #settings-panel .primary-action {
+            background:
+                linear-gradient(90deg, rgba(20, 184, 166, 0.105), transparent 58%),
+                rgba(255, 255, 255, 0.012);
+        }
+
+        #settings-panel .primary-action .setting-label {
+            color: var(--blind-accent-light) !important;
+        }
+
+        #settings-panel .settings-subsection-label {
+            padding: 13px clamp(14px, 4.4vw, 20px) 7px;
+            color: var(--text-tertiary);
+            font-size: 10.5px;
+            font-weight: 900;
+            letter-spacing: 0;
+            text-transform: uppercase;
+            background: rgba(255, 255, 255, 0.015);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+        }
+
+        .settings-tip-card {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            margin: 0 0 10px;
+            padding: 14px;
+            border-radius: 20px;
+            background:
+                linear-gradient(135deg, rgba(20, 184, 166, 0.10), rgba(59, 130, 246, 0.045)),
+                rgba(255, 255, 255, 0.028);
+            border: 1px solid rgba(20, 184, 166, 0.16);
+        }
+
+        .settings-tip-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 14px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex: 0 0 auto;
+            color: var(--blind-accent-light);
+            background: rgba(20, 184, 166, 0.10);
+            border: 1px solid rgba(20, 184, 166, 0.20);
+        }
+
+        .settings-tip-icon svg {
+            width: 20px;
+            height: 20px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.2;
+        }
+
+        .settings-tip-card strong,
+        .settings-tip-card span {
+            display: block;
+        }
+
+        .settings-tip-card strong {
+            color: var(--text-primary);
+            font-size: 13.5px;
+            line-height: 1.25;
+        }
+
+        .settings-tip-card span {
+            margin-top: 3px;
+            color: var(--text-secondary);
+            font-size: 12.5px;
+            line-height: 1.35;
+        }
+
+        #settings-panel .settings-group.collapsible {
+            border-radius: 24px;
+            margin-bottom: 14px;
+            background: rgba(12, 17, 18, 0.74);
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.055);
+        }
+
+        #settings-panel .settings-group.collapsible.expanded {
+            border-color: rgba(20, 184, 166, 0.38);
+            background:
+                linear-gradient(180deg, rgba(20, 184, 166, 0.045), rgba(20, 184, 166, 0.012)),
+                rgba(8, 15, 15, 0.80);
+        }
+
+        #settings-panel .settings-group-header {
+            min-height: 78px;
+            padding: 15px 16px;
+        }
+
+        #settings-panel .settings-group-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 16px;
+        }
+
+        #settings-panel .settings-group-icon svg {
+            width: 21px;
+            height: 21px;
+        }
+
+        #settings-panel .settings-group-header .settings-group-title {
+            font-size: 16px !important;
+            font-weight: 850 !important;
+            letter-spacing: 0 !important;
+            text-transform: none !important;
+        }
+
+        #settings-panel .settings-group-subtitle {
+            max-width: 28ch;
+            font-size: 13px;
+            line-height: 1.32;
+        }
+
+        #settings-panel .settings-group-badge {
+            max-width: 118px;
+            min-height: 30px;
+            padding: 6px 10px;
+            border-radius: 999px;
+            font-size: 10px;
+        }
+
+        #settings-panel .settings-group-chevron {
+            width: 32px;
+            height: 32px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.045);
+            border: 1px solid rgba(255, 255, 255, 0.065);
+        }
+
+        #settings-panel .settings-group-content {
+            padding: 0 14px 14px;
+        }
+
+        #settings-panel .calibration-tools {
+            padding: 16px;
+            align-items: stretch;
+        }
+
+        #settings-panel .calibration-tools-header {
+            align-items: center;
+            gap: 12px;
+        }
+
+        #settings-panel .calibration-tools-title {
+            min-width: 0;
+        }
+
+        #settings-panel .calibration-tools-grid {
+            gap: 10px;
+        }
+
+        #settings-panel .calibration-tool-stat {
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.035);
+            border: 1px solid rgba(255, 255, 255, 0.055);
+        }
+
+        #settings-panel .calibration-nudge-btn {
+            min-height: 46px;
+            border-radius: 14px;
+        }
+
+        @media (max-width: 420px) {
+            #settings-panel .settings-overview-card {
+                grid-template-columns: 1fr;
+            }
+
+            #settings-panel .settings-overview-icon {
+                width: 50px;
+                height: 50px;
+            }
+
+            #settings-panel .settings-overview-title {
+                font-size: 20px;
+            }
+
+            #settings-panel .settings-group-header {
+                align-items: flex-start;
+            }
+
+            #settings-panel .settings-group-header-right {
+                padding-top: 1px;
+            }
+
+            #settings-panel .settings-group-badge {
+                max-width: 96px;
+            }
+
+            #settings-panel .setting-value > span:first-child:not(.chevron) {
+                padding: 0;
+                border: 0;
+                background: transparent;
+            }
+        }
+
+        @media (max-width: 360px) {
+            #settings-panel .settings-group-header {
+                padding: 14px;
+            }
+
+            #settings-panel .settings-group-icon,
+            #settings-panel .setting-icon-wrapper {
+                width: 40px;
+                height: 40px;
+                border-radius: 14px;
+            }
+
+            #settings-panel .settings-group-subtitle,
+            #settings-panel .setting-sublabel {
+                font-size: 12.5px;
+            }
+
+            #settings-panel .setting-value {
+                max-width: 34vw;
+            }
+        }
+
+        [data-theme="light"] #settings-panel .settings-overview-card {
+            background:
+                radial-gradient(100% 130% at 0% 0%, rgba(20, 184, 166, 0.14), transparent 54%),
+                rgba(255, 255, 255, 0.92);
+            border-color: rgba(20, 184, 166, 0.22);
+            box-shadow: 0 18px 42px rgba(15, 23, 42, 0.10);
+        }
+
+        [data-theme="light"] #settings-panel .settings-list,
+        [data-theme="light"] #settings-panel .settings-group.collapsible {
+            background: rgba(255, 255, 255, 0.86);
+            border-color: rgba(15, 23, 42, 0.075);
+            box-shadow: 0 14px 34px rgba(15, 23, 42, 0.08);
+        }
+
+        [data-theme="light"] #settings-panel .settings-group.collapsible.expanded {
+            background:
+                linear-gradient(180deg, rgba(20, 184, 166, 0.055), rgba(20, 184, 166, 0.015)),
+                rgba(255, 255, 255, 0.94);
+        }
+
+        [data-theme="light"] #settings-panel .setting-value > span:first-child:not(.chevron),
+        [data-theme="light"] #settings-panel .settings-group-chevron,
+        [data-theme="light"] #settings-panel .calibration-tool-stat {
+            background: rgba(15, 23, 42, 0.035);
+            border-color: rgba(15, 23, 42, 0.07);
+        }
+
+        [data-theme="light"] .settings-tip-card {
+            background:
+                linear-gradient(135deg, rgba(20, 184, 166, 0.10), rgba(59, 130, 246, 0.035)),
+                rgba(255, 255, 255, 0.78);
+        }
+
     </style>
 </head>
 
@@ -6034,8 +6854,30 @@
 
             <!-- Settings Tab -->
             <div class="tab-panel" id="settings-panel">
+                <div class="settings-overview-card">
+                    <div class="settings-overview-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">
+                            <path d="M12 3v18" />
+                            <path d="M8 7l4-4 4 4" />
+                            <path d="M8 17l4 4 4-4" />
+                            <path d="M4 12h16" />
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="settings-overview-title">Setup Center</div>
+                        <div class="settings-overview-subtitle">Everything that changes how this blind moves, connects, and appears in Zaylo.</div>
+                    </div>
+                    <div class="settings-overview-chips" aria-label="Settings summary">
+                        <span class="settings-overview-chip strong" id="settingsOverviewType">Roller blind</span>
+                        <span class="settings-overview-chip" id="settingsOverviewMotion">Motion setup</span>
+                        <span class="settings-overview-chip" id="settingsOverviewNetwork">Network</span>
+                    </div>
+                </div>
                 <div class="settings-group">
-                    <h3 class="settings-group-title">Blind Type</h3>
+                    <div class="settings-section-heading">
+                        <h3 class="settings-group-title">Blind style</h3>
+                        <p class="settings-group-description">Choose the visual model used on the control screen.</p>
+                    </div>
                     <div class="type-selector-section">
                         <div class="type-selector">
                             <div class="type-pill" id="typePill"></div>
@@ -6056,15 +6898,18 @@
                 </div>
 
                 <div class="settings-group">
-                    <h3 class="settings-group-title">General</h3>
+                    <div class="settings-section-heading">
+                        <h3 class="settings-group-title">Device &amp; region</h3>
+                        <p class="settings-group-description">Name, timezone, and units used by schedules and temperature automations.</p>
+                    </div>
                     <div class="settings-list">
                         <div class="setting-item" id="deviceNameSetting">
                             <div class="setting-icon-wrapper theme-blue">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Device Name</span>
-                                <span class="setting-sublabel">Customize how this device appears</span>
+                                <span class="setting-label">Device name</span>
+                                <span class="setting-sublabel">Shown on Home, Spaces, automations, and alerts</span>
                             </div>
                             <div class="setting-value">
                                 <span id="deviceNameValue">Smart Blinds</span>
@@ -6076,7 +6921,7 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Region & Timezone</span>
+                                <span class="setting-label">Region &amp; timezone</span>
                                 <span class="setting-sublabel" id="timezoneValue">Auto (Browser)</span>
                             </div>
                             <div class="setting-value">
@@ -6088,8 +6933,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Temperature Unit</span>
-                                <span class="setting-sublabel">Used for Heat Protection displays</span>
+                                <span class="setting-label">Temperature units</span>
+                                <span class="setting-sublabel">Used for heat protection thresholds</span>
                             </div>
                             <div class="setting-value">
                                 <span id="tempUnitValue">°C</span>
@@ -6123,7 +6968,10 @@
                                     <path d="M4 12h16" />
                                 </svg>
                             </span>
-                            <h3 class="settings-group-title">Calibration & Motor</h3>
+                            <div class="settings-group-heading-copy">
+                                <h3 class="settings-group-title">Movement &amp; limits</h3>
+                                <span class="settings-group-subtitle">Calibrate travel, tune speed, and prevent drift</span>
+                            </div>
                         </div>
                         <div class="settings-group-header-right">
                             <span class="settings-group-badge neutral" id="badge-calibration">--</span>
@@ -6136,16 +6984,31 @@
                     </div>
                     <div class="settings-group-wrapper">
                         <div class="settings-group-content">
+                            <div class="settings-tip-card">
+                                <div class="settings-tip-icon" aria-hidden="true">
+                                    <svg viewBox="0 0 24 24">
+                                        <path d="M12 3v18" />
+                                        <path d="m8 7 4-4 4 4" />
+                                        <path d="m8 17 4 4 4-4" />
+                                    </svg>
+                                </div>
+                                <div>
+                                    <strong>Set limits before tuning movement</strong>
+                                    <span>Teach the blind its fully open and fully closed stops first. Speed and hold settings work best once limits are reliable.</span>
+                                </div>
+                            </div>
                             <div class="settings-list">
-                        <div class="setting-item" id="recalibrateStepperSettingsItem" style="display: none;">
+                        <div class="settings-subsection-label">Calibration</div>
+                        <div class="setting-item primary-action" id="recalibrateStepperSettingsItem" style="display: none;">
                             <div class="setting-icon-wrapper theme-amber">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/><path d="M3 7h9"/><path d="M3 11h5"/><path d="M3 15h9"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label" style="color: var(--blind-accent-light);">Recalibrate Limits</span>
-                                <span class="setting-sublabel">Adjust the fully open and closed positions</span>
+                                <span class="setting-label" style="color: var(--blind-accent-light);">Set open/closed limits</span>
+                                <span class="setting-sublabel">Guided setup for the top and bottom stops</span>
                             </div>
                             <div class="setting-value">
+                                <span>Start</span>
                                 <span class="chevron">›</span>
                             </div>
                         </div>
@@ -6162,8 +7025,8 @@
                                     </svg>
                                 </div>
                                 <div class="calibration-tools-title">
-                                    <span class="setting-label">Calibration Health</span>
-                                    <span class="setting-sublabel" id="calibrationToolsStatus">Waiting for live position telemetry</span>
+                                    <span class="setting-label">Position health</span>
+                                    <span class="setting-sublabel" id="calibrationToolsStatus">Confidence, drift, and last safety events</span>
                                 </div>
                             </div>
                             <div class="calibration-tools-grid">
@@ -6200,7 +7063,7 @@
                                         <path d="M12 5v14" />
                                         <path d="m19 12-7 7-7-7" />
                                     </svg>
-                                    <span>0.5%</span>
+                                    <span>Down 0.5%</span>
                                 </button>
                                 <button class="calibration-nudge-btn" id="nudgePositionUpBtn" type="button"
                                     title="Nudge stored position up by 0.5%">
@@ -6209,18 +7072,19 @@
                                         <path d="M12 19V5" />
                                         <path d="m5 12 7-7 7 7" />
                                     </svg>
-                                    <span>0.5%</span>
+                                    <span>Up 0.5%</span>
                                 </button>
                             </div>
                         </div>
 
+                        <div class="settings-subsection-label">Movement tuning</div>
                         <div class="setting-item" id="angleOnSettingItem" data-setting="angleOn" data-type="servo-only">
                             <div class="setting-icon-wrapper theme-green">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a10 10 0 0 1 10 10"/><path d="M12 2a10 10 0 0 0-10 10"/><path d="M2 12h20"/><circle cx="12" cy="12" r="2"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Fully Open Angle</span>
-                                <span class="setting-sublabel">Servo degrees when open (0-180)</span>
+                                <span class="setting-label">Open angle</span>
+                                <span class="setting-sublabel">Servo position used for fully open</span>
                             </div>
                             <div class="setting-value">
                                 <span id="openAngleValue">90°</span>
@@ -6233,8 +7097,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Opening Speed</span>
-                                <span class="setting-sublabel">Steps per second when opening</span>
+                                <span class="setting-label">Opening speed</span>
+                                <span class="setting-sublabel">How quickly the blind moves up</span>
                             </div>
                             <div class="setting-value">
                                 <span id="stepperOpenSpeedValue">2000</span>
@@ -6247,8 +7111,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14-4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Closing Speed</span>
-                                <span class="setting-sublabel">Steps per second when closing</span>
+                                <span class="setting-label">Closing speed</span>
+                                <span class="setting-sublabel">How quickly the blind moves down</span>
                             </div>
                             <div class="setting-value">
                                 <span id="stepperCloseSpeedValue">2000</span>
@@ -6261,8 +7125,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><path d="M12 2v2"/><path d="M12 2a15.3 15.3 0 0 1 4 0"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Motor Hold Time</span>
-                                <span class="setting-sublabel">How long motor holds after stopping</span>
+                                <span class="setting-label">End hold time</span>
+                                <span class="setting-sublabel">How long the motor holds after stopping</span>
                             </div>
                             <div class="setting-value">
                                 <span id="stepperStopDelayValue">3.0s</span>
@@ -6275,8 +7139,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C16.2 10.1 12 9 12 9s-4.2 1.1-8.5 2.1C2.7 11.3 2 12.1 2 13v3c0 .6.4 1 1 1h2"/><path d="M12 9v12"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Drop-Back Distance</span>
-                                <span class="setting-sublabel">Steps to move down after going up</span>
+                                <span class="setting-label">Cord tension relief</span>
+                                <span class="setting-sublabel">Small reverse move after opening to reduce strain</span>
                             </div>
                             <div class="setting-value">
                                 <span id="stepperRelaxStepsValue">128</span>
@@ -6289,8 +7153,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4c0-.5.2-1 .6-1.4C5 2.2 5.5 2 6 2h12c.5 0 1 .2 1.4.6.4.4.6.9.6 1.4v18"/><path d="M8 18h8"/><path d="M8 14h8"/><path d="M8 10h8"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Braking Speed</span>
-                                <span class="setting-sublabel">How fast the blinds stop moving</span>
+                                <span class="setting-label">Start/stop smoothness</span>
+                                <span class="setting-sublabel">How gently the motor ramps into movement</span>
                             </div>
                             <div class="setting-value">
                                 <span id="stepperAccelerationValue">2000</span>
@@ -6302,8 +7166,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Hold Position (Anti-Droop)</span>
-                                <span class="setting-sublabel" id="stepperIdleHoldSublabel">Keep the motor energized at rest so the blind can't slip down</span>
+                                <span class="setting-label">Hold position at rest</span>
+                                <span class="setting-sublabel" id="stepperIdleHoldSublabel">Prevents slow slip on heavy blinds; uses more power</span>
                             </div>
                             <label class="toggle">
                                 <input type="checkbox" id="stepperIdleHold">
@@ -6318,8 +7182,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Fully Closed Angle</span>
-                                <span class="setting-sublabel">Servo degrees when closed (0-180)</span>
+                                <span class="setting-label">Closed angle</span>
+                                <span class="setting-sublabel">Servo position used for fully closed</span>
                             </div>
                             <div class="setting-value">
                                 <span id="closeAngleValue">0°</span>
@@ -6332,15 +7196,18 @@
         </div>
 
                 <div class="settings-group">
-                    <h3 class="settings-group-title">Appearance</h3>
+                    <div class="settings-section-heading">
+                        <h3 class="settings-group-title">Appearance</h3>
+                        <p class="settings-group-description">Match the app to the room and time of day.</p>
+                    </div>
                     <div class="settings-list">
                         <div class="setting-item" id="themeSetting">
                             <div class="setting-icon-wrapper theme-amber">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Dark Mode</span>
-                                <span class="setting-sublabel">Toggle light/dark theme</span>
+                                <span class="setting-label">Dark theme</span>
+                                <span class="setting-sublabel">Use the low-light interface</span>
                             </div>
                             <label class="toggle">
                                 <input type="checkbox" id="themeToggle">
@@ -6363,7 +7230,10 @@
                                     <line x1="12" x2="12.01" y1="20" y2="20" />
                                 </svg>
                             </span>
-                            <h3 class="settings-group-title">Network Connection</h3>
+                            <div class="settings-group-heading-copy">
+                                <h3 class="settings-group-title">Connection &amp; power</h3>
+                                <span class="settings-group-subtitle">Wi-Fi credentials and optional router power saving</span>
+                            </div>
                         </div>
                         <div class="settings-group-header-right">
                             <span class="settings-group-badge neutral" id="badge-network">--</span>
@@ -6382,8 +7252,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><circle cx="12" cy="18" r="1"/><path d="M9.05 15.17a4 4 0 0 1 5.9 0"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">Wi-Fi Connection</span>
-                                <span class="setting-sublabel">Connect this blind to a different network</span>
+                                <span class="setting-label">Change Wi-Fi</span>
+                                <span class="setting-sublabel">Move this blind to another network</span>
                             </div>
                             <div class="setting-value">
                                 <span id="wifiCredentialsValue">Configure</span>
@@ -6395,8 +7265,8 @@
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label">TWT WiFi 6</span>
-                                <span class="setting-sublabel">Save battery (Requires WiFi 6 router)</span>
+                                <span class="setting-label">Router power saving</span>
+                                <span class="setting-sublabel">Use Wi-Fi 6 Target Wake Time when supported</span>
                             </div>
                             <label class="toggle">
                                 <input type="checkbox" id="twtEnabled">
@@ -6418,7 +7288,10 @@
                                     <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
                                 </svg>
                             </span>
-                            <h3 class="settings-group-title">Diagnostics & Health</h3>
+                            <div class="settings-group-heading-copy">
+                                <h3 class="settings-group-title">Diagnostics</h3>
+                                <span class="settings-group-subtitle">Connection, calibration, motor, and power status</span>
+                            </div>
                         </div>
                         <div class="settings-group-header-right">
                             <span class="settings-group-badge neutral" id="badge-health">--</span>
@@ -6550,7 +7423,10 @@
                                     <line x1="12" y1="8" x2="12.01" y2="8" />
                                 </svg>
                             </span>
-                            <h3 class="settings-group-title">Device Info</h3>
+                            <div class="settings-group-heading-copy">
+                                <h3 class="settings-group-title">Device facts</h3>
+                                <span class="settings-group-subtitle">Firmware, counters, confidence, and safety flags</span>
+                            </div>
                         </div>
                         <div class="settings-group-header-right">
                             <span class="settings-group-badge neutral" id="badge-device-info">--</span>
@@ -6622,7 +7498,10 @@
                                     <circle cx="17" cy="12" r="3" stroke-dasharray="2,2"/>
                                 </svg>
                             </span>
-                            <h3 class="settings-group-title">Matter Smart Home</h3>
+                            <div class="settings-group-heading-copy">
+                                <h3 class="settings-group-title">Smart home</h3>
+                                <span class="settings-group-subtitle">Matter setup for Apple Home, Google Home, and Alexa</span>
+                            </div>
                         </div>
                         <div class="settings-group-header-right">
                             <span class="settings-group-badge neutral" id="badge-matter">Unpaired</span>
@@ -6636,46 +7515,46 @@
                     <div class="settings-group-wrapper">
                         <div class="settings-group-content">
                             <div class="settings-list">
-                        <div class="setting-item" style="flex-direction: column; align-items: stretch; gap: var(--spacing-sm); padding: var(--spacing-md);">
-                            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                        <div class="setting-item matter-setting-card">
+                            <div class="matter-row">
                                 <div class="setting-left">
-                                    <span class="setting-label"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px; margin-right:4px;"><circle cx="12" cy="12" r="5"/><circle cx="7" cy="12" r="3" stroke-dasharray="2,2"/><circle cx="17" cy="12" r="3" stroke-dasharray="2,2"/></svg>Matter Integration</span>
-                                    <span class="setting-sublabel">Connect directly to Apple Home, Google Home, & Alexa</span>
+                                    <span class="setting-label">Matter Pairing</span>
+                                    <span class="setting-sublabel">Local smart home control</span>
                                 </div>
                                 <span id="matterStatusBadge" class="device-status-badge offline">Unpaired</span>
                             </div>
                             
-                            <div id="matterConnectedSection" style="display: none; border-top: 1px solid var(--border-glass); margin-top: 8px; padding-top: var(--spacing-md);">
-                                <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                            <div id="matterConnectedSection" class="matter-panel-section" style="display: none;">
+                                <div class="matter-connected-row">
                                     <div class="setting-left">
-                                        <span class="setting-sublabel" style="line-height: 1.4;">Connected to <strong id="matterFabricsCount" style="color: var(--blind-accent);">1</strong> smart home ecosystem(s).</span>
+                                        <span class="setting-sublabel" style="line-height: 1.4;">Connected to <strong id="matterFabricsCount" style="color: var(--blind-accent);">1</strong> ecosystem(s).</span>
                                     </div>
-                                    <button id="addSmartHomeBtn" class="badge" style="cursor: pointer; border: none; background: var(--blind-accent-gradient); color: white; border-radius: var(--radius-md); padding: 4px 10px; font-weight: 700; transition: all 0.2s ease;">Add Another</button>
+                                    <button id="addSmartHomeBtn" class="settings-inline-action primary">Add</button>
                                 </div>
                             </div>
                             
-                            <div id="matterPairingSection" style="display: none; border-top: 1px solid var(--border-glass); margin-top: 8px; padding-top: var(--spacing-md);">
+                            <div id="matterPairingSection" class="matter-panel-section" style="display: none;">
                                 <p class="setting-sublabel" style="line-height: 1.4; margin-bottom: var(--spacing-md);">Scan the QR code or enter the manual code in your smart home app to connect this device locally.</p>
                                 
-                                <div style="display: flex; flex-direction: column; align-items: center; gap: var(--spacing-md); margin: var(--spacing-md) 0;">
-                                    <div id="matterQRCodeContainer" style="width: 150px; height: 150px; background: rgba(255,255,255,0.03); border: 1px solid var(--border-glass); border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; overflow: hidden;">
+                                <div class="matter-qr-wrap">
+                                    <div id="matterQRCodeContainer" class="matter-qr-box">
                                         <span style="font-size: 11px; color: var(--text-tertiary);">Loading QR...</span>
                                     </div>
                                 </div>
                                 
-                                <div style="background: rgba(255,255,255,0.03); border: 1px solid var(--border-glass); border-radius: var(--radius-md); padding: 8px var(--spacing-md); display: flex; justify-content: space-between; align-items: center;">
+                                <div class="matter-code-row">
                                     <div style="display: flex; flex-direction: column;">
-                                        <span style="font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-tertiary); font-weight: 700;">Manual Setup Code</span>
-                                        <code id="matterManualCode" style="font-family: monospace; font-size: 14px; font-weight: 700; color: var(--blind-accent); letter-spacing: 0.05em;">123-45-678</code>
+                                        <span class="matter-code-label">Manual Setup Code</span>
+                                        <code id="matterManualCode" class="matter-code-value">123-45-678</code>
                                     </div>
-                                    <button id="copyMatterCodeBtn" class="badge" style="cursor: pointer; border: none; background: var(--bg-glass-strong); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-md); border: 1px solid var(--border-glass); transition: all 0.2s ease;">
+                                    <button id="copyMatterCodeBtn" class="settings-inline-action" aria-label="Copy Matter setup code">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-copy"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                                     </button>
                                 </div>
                             </div>
                             
                             <div style="display: flex; justify-content: flex-end; margin-top: var(--spacing-sm);">
-                                <button id="resetMatterBtn" class="badge" style="cursor: pointer; border: none; background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid rgba(239, 68, 68, 0.2); transition: all 0.2s ease;">Reset Matter Pairing</button>
+                                <button id="resetMatterBtn" class="settings-inline-action danger">Reset Pairing</button>
                             </div>
                         </div>
                     </div>
@@ -6694,7 +7573,10 @@
                                     <path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3" />
                                 </svg>
                             </span>
-                            <h3 class="settings-group-title">Backup & System</h3>
+                            <div class="settings-group-heading-copy">
+                                <h3 class="settings-group-title">Backup &amp; Reset</h3>
+                                <span class="settings-group-subtitle">Export settings or remove this blind</span>
+                            </div>
                         </div>
                         <div class="settings-group-header-right">
                             <span class="settings-group-badge neutral" id="badge-backup">Ready</span>
@@ -6711,11 +7593,11 @@
                                 <div class="export-import-row">
                                     <button class="export-btn" id="exportConfigBtn">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-                                        Export Config
+                                        Export Settings
                                     </button>
                                     <button class="import-btn" id="importConfigBtn">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
-                                        Import Config
+                                        Import Settings
                                     </button>
                                     <input type="file" id="importFileInput" accept=".json" style="display:none;">
                                 </div>
@@ -6833,27 +7715,28 @@
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics-compat.js" defer></script>
-    <script src="app.js?v=411.0" defer></script>
-    <script src="auth.js?v=411.0" defer></script>
-    <script src="state-store.js?v=411.0" defer></script>
-    <script src="automation-engine.js?v=444.0" defer></script>
-    <script src="device-service.js?v=446.0" defer></script>
-    <script src="home-service.js?v=411.0" defer></script>
-    <script src="mqtt.js?v=447.0" defer></script>
-    <script src="blind-schema.js?v=446.0" defer></script>
-    <script src="blind-sync.js?v=446.0" defer></script>
+    <script src="app.js?v=2.8.7" defer></script>
+    <script src="auth.js?v=2.8.7" defer></script>
+    <script src="state-store.js?v=2.8.7" defer></script>
+    <script src="automation-engine.js?v=2.8.7" defer></script>
+    <script src="device-service.js?v=2.8.7" defer></script>
+    <script src="home-service.js?v=2.8.7" defer></script>
+    <script src="runtime-config.js?v=2.8.7" defer></script>
+    <script src="mqtt.js?v=2.8.7" defer></script>
+    <script src="blind-schema.js?v=2.8.7" defer></script>
+    <script src="blind-sync.js?v=2.8.7" defer></script>
     <!-- Local QR encoder (MIT, Kazuhiko Arase) — renders the Matter pairing QR
          on-device with no third-party service, fully offline. -->
-    <script src="qrcode-gen.js?v=423.0" defer></script>
-    <script src="blind-renderer.js?v=418.0" defer></script>
-    <script src="blind-device.js?v=446.0" defer></script>
+    <script src="qrcode-gen.js?v=2.8.7" defer></script>
+    <script src="blind-renderer.js?v=2.8.7" defer></script>
+    <script src="blind-device.js?v=2.8.7" defer></script>
 
 
     <!-- Service Worker Registration -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js?v=446')
+                navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
                     .then(reg => console.log('[SW] Registered:', reg.scope))
                     .catch(err => console.warn('[SW] Registration failed:', err));
             });

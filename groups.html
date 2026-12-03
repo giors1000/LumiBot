@@ -11,7 +11,7 @@
         })();
     </script>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
@@ -30,7 +30,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="styles.css?v=425.0">
+    <link rel="stylesheet" href="styles.css?v=2.8.7">
 
     <style>
         /* ============================================================
@@ -90,7 +90,7 @@
         /* ---- Top bar ---- */
         .gp-topbar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
         .gp-iconbtn {
-            width: 42px; height: 42px; flex-shrink: 0; border-radius: 14px;
+            width: 44px; height: 44px; flex-shrink: 0; border-radius: 14px;
             background: var(--bg-glass); border: 1px solid var(--border-glass);
             color: var(--text-primary); display: flex; align-items: center; justify-content: center;
             cursor: pointer; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
@@ -99,7 +99,7 @@
         .gp-iconbtn:hover { background: var(--bg-glass-hover); border-color: var(--border-glass-strong); }
         .gp-iconbtn:active { transform: scale(0.92); }
         .gp-topbar-title { flex: 1; min-width: 0; }
-        .gp-topbar-title h1 { font-family: var(--font-display); font-size: clamp(21px, 5.6vw, 26px); font-weight: 800; margin: 0; letter-spacing: -0.02em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .gp-topbar-title h1 { font-family: var(--font-display); font-size: 24px; font-weight: 800; margin: 0; letter-spacing: 0; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .gp-topbar-title .gp-sub { display: block; font-size: 12px; color: var(--text-tertiary); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .gp-conn { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text-tertiary); padding: 5px 9px; border-radius: 999px; background: var(--bg-glass); border: 1px solid var(--border-glass); }
         .gp-conn .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); transition: background .3s ease, box-shadow .3s ease; }
@@ -135,11 +135,11 @@
         .gp-ring .track { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 9; }
         .gp-ring .prog { fill: none; stroke: url(#gpRingGrad); stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset 0.7s var(--premium-ease); }
         .gp-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-        .gp-ring-val { font-family: var(--font-display); font-size: 22px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+        .gp-ring-val { font-family: var(--font-display); font-size: 22px; font-weight: 800; line-height: 1; letter-spacing: 0; }
         .gp-ring-lbl { font-size: 8.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-tertiary); margin-top: 2px; }
 
         .gp-hero-meta { flex: 1; min-width: 0; }
-        .gp-hero-h { font-family: var(--font-display); font-size: 16.5px; font-weight: 800; letter-spacing: -0.01em; margin-bottom: 7px; }
+        .gp-hero-h { font-family: var(--font-display); font-size: 16.5px; font-weight: 800; letter-spacing: 0; margin-bottom: 7px; }
         .gp-stat-row { display: flex; flex-wrap: wrap; gap: 6px; }
         .gp-chip {
             display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border-radius: 999px;
@@ -154,14 +154,14 @@
         .gp-ms-labels { display: flex; justify-content: space-between; font-size: 10.5px; font-weight: 600; color: var(--text-tertiary); margin-bottom: 6px; }
         .gp-ms-value { color: var(--gp-teal); font-weight: 800; font-variant-numeric: tabular-nums; }
         .gp-track {
-            position: relative; height: 38px; border-radius: 13px; cursor: grab;
+            position: relative; height: 44px; padding: 3px; border-radius: 15px; cursor: grab;
             background: rgba(255,255,255,0.06); border: 1px solid var(--border-glass);
             box-shadow: inset 0 2px 6px rgba(0,0,0,0.22);
             touch-action: none; user-select: none; -webkit-user-select: none;
         }
         .gp-track.dragging { cursor: grabbing; }
         .gp-track-fill {
-            position: absolute; top: 0; bottom: 0; left: 0; width: 50%; min-width: 8px;
+            position: absolute; top: 3px; bottom: 3px; left: 0; width: 50%; min-width: 8px;
             border-radius: 12px;
             background: linear-gradient(90deg, rgba(20,184,166,0.6), rgba(45,212,191,0.95));
             box-shadow: 0 2px 12px rgba(20,184,166,0.32);
@@ -181,6 +181,7 @@
         .gp-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 11px; }
         .gp-act {
             display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 5px;
+            min-height: 50px;
             border-radius: 13px; cursor: pointer; font-family: var(--font-family); font-size: 11px; font-weight: 700;
             color: var(--text-secondary); background: rgba(255,255,255,0.045); border: 1px solid var(--border-glass);
             transition: transform var(--duration-fast) var(--spring), background var(--duration-fast) ease, color var(--duration-fast) ease, border-color var(--duration-fast) ease;
@@ -214,6 +215,7 @@
         .gp-tab {
             position: relative; z-index: 1; border: none; background: none; cursor: pointer;
             padding: 11px 4px; border-radius: 12px; font-family: var(--font-family); font-size: 13.5px; font-weight: 700;
+            min-height: 44px;
             color: var(--text-tertiary); display: flex; align-items: center; justify-content: center; gap: 7px;
             transition: color 0.28s ease, transform 0.18s var(--spring);
         }
@@ -231,10 +233,11 @@
         .gp-panel.gp-entering .gp-scene, .gp-panel.gp-entering .gp-card { animation: gpRise 0.5s var(--premium-ease) backwards; }
 
         .gp-sec-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 2px 12px; }
-        .gp-sec-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+        .gp-sec-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; letter-spacing: 0; }
         .gp-sec-title .count { color: var(--text-tertiary); font-weight: 600; margin-left: 6px; font-size: 13px; }
         .gp-add-btn {
             display: inline-flex; align-items: center; gap: 6px; padding: 8px 13px; border-radius: 999px;
+            min-height: 44px;
             font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: var(--font-family);
             color: var(--accent-light); background: var(--accent-gradient-subtle); border: 1px solid rgba(124,58,237,0.3);
             transition: transform var(--duration-fast) var(--spring), background var(--duration-fast) ease;
@@ -261,17 +264,17 @@
         }
         .gp-scene-ico svg { width: 24px; height: 24px; }
         .gp-scene-body { position: relative; z-index: 1; }
-        .gp-scene-name { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 2px; }
+        .gp-scene-name { font-size: 15px; font-weight: 700; letter-spacing: 0; margin-bottom: 2px; }
         .gp-scene-meta { font-size: 11.5px; color: var(--text-tertiary); font-weight: 500; }
         .gp-scene-edit {
-            position: absolute; top: 12px; right: 12px; z-index: 2; width: 28px; height: 28px; border-radius: 9px;
+            position: absolute; top: 8px; right: 8px; z-index: 2; width: 44px; height: 44px; border-radius: 13px;
             display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.06);
             border: 1px solid var(--border-glass); color: var(--text-secondary); opacity: 0.65;
             transition: opacity var(--duration-fast) ease, background var(--duration-fast) ease, color var(--duration-fast) ease;
         }
         .gp-scene:hover .gp-scene-edit, .gp-scene-edit:hover { opacity: 1; color: var(--text-primary); }
         .gp-scene-edit:active { background: rgba(255,255,255,0.12); }
-        .gp-scene-edit svg { width: 14px; height: 14px; }
+        .gp-scene-edit svg { width: 16px; height: 16px; }
         .gp-scene.add { align-items: center; justify-content: center; flex-direction: column; gap: 8px; border-style: dashed; border-color: var(--border-glass-strong); background: rgba(255,255,255,0.02); color: var(--text-tertiary); }
         .gp-scene.add:hover { color: var(--accent-light); border-color: rgba(124,58,237,0.4); }
         .gp-scene.add .gp-plus { width: 40px; height: 40px; border-radius: 13px; display: flex; align-items: center; justify-content: center; background: rgba(124,58,237,0.12); border: 1px solid rgba(124,58,237,0.25); }
@@ -292,11 +295,11 @@
         }
         .gp-card-ico svg { width: 23px; height: 23px; }
         .gp-card-info { flex: 1; min-width: 0; }
-        .gp-card-name { font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+        .gp-card-name { font-size: 15.5px; font-weight: 700; letter-spacing: 0; display: flex; align-items: center; gap: 8px; }
         .gp-card-sub { font-size: 12px; color: var(--text-tertiary); font-weight: 500; margin-top: 2px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
         .gp-pos-chip { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: rgba(20,184,166,0.14); color: var(--gp-teal); border: 1px solid rgba(20,184,166,0.24); }
         .gp-pos-chip.closed { background: rgba(148,163,184,0.14); color: var(--text-secondary); border-color: rgba(148,163,184,0.2); }
-        .gp-card-edit { width: 34px; height: 34px; flex-shrink: 0; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); color: var(--text-tertiary); cursor: pointer; transition: background var(--duration-fast) ease, color var(--duration-fast) ease; }
+        .gp-card-edit { width: 44px; height: 44px; flex-shrink: 0; border-radius: 13px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); color: var(--text-tertiary); cursor: pointer; transition: background var(--duration-fast) ease, color var(--duration-fast) ease; }
         .gp-card-edit:hover { background: rgba(255,255,255,0.1); color: var(--text-primary); }
         .gp-card-edit svg { width: 16px; height: 16px; }
 
@@ -328,19 +331,47 @@
         .gp-card.disabled .gp-accent-bar { opacity: 0.3; }
 
         /* toggle (matches app) */
-        .gp-toggle { position: relative; display: inline-block; width: 46px; height: 27px; flex-shrink: 0; cursor: pointer; }
+        .gp-toggle { position: relative; display: inline-block; width: 54px; height: 44px; flex-shrink: 0; cursor: pointer; }
         .gp-toggle input { position: absolute; opacity: 0; width: 0; height: 0; }
-        .gp-toggle .tk { position: absolute; inset: 0; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid var(--border-glass); transition: background 0.28s var(--spring); }
-        .gp-toggle .th { position: absolute; top: 3px; left: 3px; width: 21px; height: 21px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.3s var(--spring); }
+        .gp-toggle .tk { position: absolute; top: 8px; right: 0; bottom: 8px; left: 0; border-radius: 999px; background: rgba(255,255,255,0.12); border: 1px solid var(--border-glass); transition: background 0.28s var(--spring); }
+        .gp-toggle .th { position: absolute; top: 11px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.3s var(--spring); }
         .gp-toggle input:checked + .tk { background: var(--accent-gradient); border-color: transparent; }
-        .gp-toggle input:checked + .tk + .th, .gp-toggle input:checked ~ .th { transform: translateX(19px); }
+        .gp-toggle input:checked + .tk + .th, .gp-toggle input:checked ~ .th { transform: translateX(24px); }
 
         /* empty states */
         .gp-empty { text-align: center; padding: 40px 20px; color: var(--text-tertiary); }
+        .gp-empty-wide {
+            grid-column: 1 / -1;
+            border: 1px solid var(--border-glass);
+            border-top-color: var(--border-top-highlight);
+            border-radius: 22px;
+            background:
+                radial-gradient(110% 110% at 50% 0%, rgba(20,184,166,0.12), transparent 58%),
+                var(--bg-card-gradient);
+            box-shadow: var(--shadow-sm);
+        }
         .gp-empty-ico { width: 64px; height: 64px; margin: 0 auto 14px; border-radius: 20px; display: flex; align-items: center; justify-content: center; background: var(--bg-glass); border: 1px solid var(--border-glass); }
         .gp-empty-ico svg { width: 30px; height: 30px; opacity: 0.6; }
         .gp-empty h3 { font-size: 16px; font-weight: 700; color: var(--text-secondary); margin: 0 0 5px; }
         .gp-empty p { font-size: 13px; margin: 0 auto; max-width: 280px; line-height: 1.5; }
+        .gp-empty-action {
+            margin-top: 18px;
+            min-height: 44px;
+            padding: 10px 16px;
+            border-radius: 999px;
+            border: 1px solid rgba(20,184,166,0.3);
+            background: rgba(20,184,166,0.1);
+            color: var(--gp-teal);
+            font-size: 13px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+        }
+
+        .gp-empty-action svg { width: 16px; height: 16px; }
 
         /* ---- Bottom sheet ---- */
         .gp-sheet-bd {
@@ -361,8 +392,8 @@
         .gp-sheet-bd.open .gp-sheet { transform: translateY(0); }
         .gp-sheet-handle { width: 40px; height: 4px; border-radius: 999px; background: var(--text-muted); margin: 10px auto 2px; flex-shrink: 0; }
         .gp-sheet-head { display: flex; align-items: center; gap: 12px; padding: 8px 20px 14px; flex-shrink: 0; }
-        .gp-sheet-head h2 { font-family: var(--font-display); font-size: 19px; font-weight: 800; margin: 0; flex: 1; letter-spacing: -0.01em; }
-        .gp-sheet-x { width: 34px; height: 34px; border-radius: 11px; background: rgba(255,255,255,0.06); border: 1px solid var(--border-glass); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .gp-sheet-head h2 { font-family: var(--font-display); font-size: 19px; font-weight: 800; margin: 0; flex: 1; letter-spacing: 0; }
+        .gp-sheet-x { width: 44px; height: 44px; border-radius: 13px; background: rgba(255,255,255,0.06); border: 1px solid var(--border-glass); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; }
         .gp-sheet-x svg { width: 17px; height: 17px; }
         .gp-sheet-body { overflow-y: auto; padding: 4px 20px 8px; -webkit-overflow-scrolling: touch; }
         .gp-sheet-foot { display: flex; gap: 10px; padding: 14px 20px calc(14px + env(safe-area-inset-bottom, 0px)); flex-shrink: 0; border-top: 1px solid var(--border-glass); background: linear-gradient(180deg, transparent, rgba(0,0,0,0.12)); }
@@ -394,7 +425,7 @@
 
         /* segmented (sheet) */
         .gp-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--bg-glass); border: 1px solid var(--border-glass); }
-        .gp-seg button { border: none; background: none; cursor: pointer; padding: 11px 6px; border-radius: 10px; font-family: var(--font-family); font-size: 13px; font-weight: 700; color: var(--text-tertiary); display: flex; flex-direction: column; align-items: center; gap: 5px; transition: background var(--duration-fast) ease, color var(--duration-fast) ease; }
+        .gp-seg button { border: none; background: none; cursor: pointer; padding: 11px 6px; min-height: 44px; border-radius: 10px; font-family: var(--font-family); font-size: 13px; font-weight: 700; color: var(--text-tertiary); display: flex; flex-direction: column; align-items: center; gap: 5px; transition: background var(--duration-fast) ease, color var(--duration-fast) ease; }
         .gp-seg button svg { width: 18px; height: 18px; }
         .gp-seg button.sel { background: var(--accent-gradient); color: #fff; box-shadow: 0 4px 12px rgba(124,58,237,0.3); }
 
@@ -415,20 +446,20 @@
         .gp-dev.sel .gp-check { background: var(--success); border-color: var(--success); }
         .gp-dev.sel .gp-check svg { opacity: 1; }
         .gp-quick-pick { display: flex; gap: 8px; margin-bottom: 10px; }
-        .gp-quick-pick button { flex: 1; padding: 8px; border-radius: 10px; font-family: var(--font-family); font-size: 12px; font-weight: 700; cursor: pointer; color: var(--text-secondary); background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); }
+        .gp-quick-pick button { flex: 1; min-height: 44px; padding: 8px; border-radius: 10px; font-family: var(--font-family); font-size: 12px; font-weight: 700; cursor: pointer; color: var(--text-secondary); background: rgba(255,255,255,0.05); border: 1px solid var(--border-glass); }
 
         /* day pills */
         .gp-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
-        .gp-day { aspect-ratio: 1; border-radius: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text-tertiary); background: var(--bg-glass); border: 1px solid var(--border-glass); transition: transform var(--duration-fast) var(--spring), background var(--duration-fast) ease, color var(--duration-fast) ease; }
+        .gp-day { min-height: 44px; border-radius: 11px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 12px; font-weight: 700; color: var(--text-tertiary); background: var(--bg-glass); border: 1px solid var(--border-glass); transition: transform var(--duration-fast) var(--spring), background var(--duration-fast) ease, color var(--duration-fast) ease; }
         .gp-day:active { transform: scale(0.9); }
         .gp-day.sel { background: var(--accent-gradient); color: #fff; border-color: transparent; box-shadow: 0 4px 12px rgba(124,58,237,0.3); }
 
         /* target preset + slider */
         .gp-target-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-bottom: 12px; }
-        .gp-tp { padding: 11px 4px; border-radius: 12px; cursor: pointer; font-family: var(--font-family); font-size: 12.5px; font-weight: 700; color: var(--text-secondary); background: var(--bg-glass); border: 1px solid var(--border-glass); transition: background var(--duration-fast) ease, color var(--duration-fast) ease; }
+        .gp-tp { min-height: 44px; padding: 11px 4px; border-radius: 12px; cursor: pointer; font-family: var(--font-family); font-size: 12.5px; font-weight: 700; color: var(--text-secondary); background: var(--bg-glass); border: 1px solid var(--border-glass); transition: background var(--duration-fast) ease, color var(--duration-fast) ease; }
         .gp-tp.sel { background: rgba(20,184,166,0.16); color: var(--gp-teal); border-color: rgba(20,184,166,0.4); }
         .gp-slider-row { display: flex; align-items: center; gap: 14px; }
-        .gp-range { flex: 1; -webkit-appearance: none; appearance: none; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.1); outline: none; }
+        .gp-range { flex: 1; -webkit-appearance: none; appearance: none; height: 44px; border-radius: 999px; background: linear-gradient(rgba(255,255,255,0.1), rgba(255,255,255,0.1)) center / 100% 8px no-repeat; outline: none; }
         .gp-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 3px 10px rgba(0,0,0,0.4); cursor: pointer; }
         .gp-range::-moz-range-thumb { width: 26px; height: 26px; border: none; border-radius: 50%; background: #fff; box-shadow: 0 3px 10px rgba(0,0,0,0.4); cursor: pointer; }
         .gp-range-val { min-width: 54px; text-align: center; font-size: 16px; font-weight: 800; color: var(--gp-teal); font-variant-numeric: tabular-nums; }
@@ -514,8 +545,67 @@
         [data-theme="light"] .gp-scene-edit, [data-theme="light"] .gp-card-edit, [data-theme="light"] .gp-sheet-x,
         [data-theme="light"] .gp-quick-pick button, [data-theme="light"] .gp-btn.ghost { background: rgba(0,0,0,0.045); }
 
+        /* Commercial mobile polish */
+        .gp-ring-val,
+        .gp-hero-h,
+        .gp-sec-title,
+        .gp-scene-name,
+        .gp-card-name,
+        .gp-sheet-head h2 {
+            letter-spacing: 0;
+        }
+
+        .gp-empty-wide {
+            padding: 34px 18px;
+        }
+
+        .gp-sheet {
+            border-radius: 24px 24px 0 0;
+        }
+
+        .gp-sheet-head {
+            padding-top: 10px;
+        }
+
+        .gp-sheet-foot {
+            gap: 8px;
+        }
+
+        @media (max-width: 380px) {
+            .gp-topbar {
+                gap: 8px;
+            }
+
+            .gp-iconbtn {
+                width: 42px;
+                height: 42px;
+                border-radius: 13px;
+            }
+
+            .gp-topbar-title h1 {
+                font-size: 22px;
+            }
+
+            .gp-conn {
+                padding: 5px 8px;
+            }
+        }
+
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+        }
+
+        @media (max-width: 480px) {
+            .gp-orb {
+                animation: none !important;
+                filter: blur(118px);
+                opacity: 0.1;
+                will-change: auto;
+            }
+
+            .gp-sec-head {
+                min-height: 44px;
+            }
         }
 
         @media (max-width: 360px) {
@@ -552,7 +642,7 @@
             </button>
             <div class="gp-topbar-title">
                 <h1>Spaces</h1>
-                <span class="gp-sub">Control every blind together</span>
+                <span class="gp-sub">Scenes, groups, routines</span>
             </div>
             <div class="gp-conn" id="connBadge"><span class="dot"></span><span id="connText">Offline</span></div>
             <button class="gp-iconbtn" id="backupBtn" aria-label="Backup and restore">
@@ -638,7 +728,17 @@
                 <div class="gp-sec-title">Scenes<span class="count" id="sceneCount"></span></div>
                 <button class="gp-add-btn" id="addSceneBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>New</button>
             </div>
-            <div class="gp-scene-grid" id="sceneGrid"></div>
+            <div class="gp-scene-grid" id="sceneGrid">
+                <div class="gp-empty gp-empty-wide" id="sceneEmptyState">
+                    <div class="gp-empty-ico" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>
+                        </svg>
+                    </div>
+                    <h3>Scenes are getting ready</h3>
+                    <p>Your saved scenes will appear here in a moment.</p>
+                </div>
+            </div>
         </div>
 
         <!-- Groups panel -->
@@ -679,18 +779,19 @@
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js"></script>
 
     <!-- MQTT -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.1.0/paho-mqtt.min.js"></script>
+    <script src="paho-mqtt.min.js"></script>
 
     <!-- App modules -->
-    <script src="app.js?v=425.0"></script>
-    <script src="state-store.js?v=425.0"></script>
-    <script src="auth.js?v=425.0"></script>
-    <script src="mqtt.js?v=447.0"></script>
-    <script src="device-service.js?v=446.0"></script>
-    <script src="home-service.js?v=425.0"></script>
-    <script src="blind-schema.js?v=446.0"></script>
-    <script src="blind-sync.js?v=446.0"></script>
-    <script src="groups.js?v=444.0"></script>
+    <script src="app.js?v=2.8.7"></script>
+    <script src="state-store.js?v=2.8.7"></script>
+    <script src="auth.js?v=2.8.7"></script>
+    <script src="runtime-config.js?v=2.8.7"></script>
+    <script src="mqtt.js?v=2.8.7"></script>
+    <script src="device-service.js?v=2.8.7"></script>
+    <script src="home-service.js?v=2.8.7"></script>
+    <script src="blind-schema.js?v=2.8.7"></script>
+    <script src="blind-sync.js?v=2.8.7"></script>
+    <script src="groups.js?v=2.8.7"></script>
 </body>
 
 </html>

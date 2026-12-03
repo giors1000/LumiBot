@@ -145,6 +145,36 @@
         return clampPct(raw);
     }
 
+    function currentKnownState(deviceId) {
+        const id = cleanId(deviceId);
+        const client = mqttClient();
+        if (client && typeof client.getDeviceState === 'function') {
+            try {
+                const live = client.getDeviceState(id);
+                if (live && typeof live === 'object') return live;
+            } catch (e) {}
+        }
+        return readSavedBlindState(id);
+    }
+
+    function positionVerificationIssue(deviceId) {
+        const state = currentKnownState(deviceId);
+        if (!state || typeof state !== 'object') return null;
+        const calibration = state.calibration || {};
+        const confidenceRaw = calibration.confidence !== undefined ? calibration.confidence : state.positionConfidence;
+        const confidence = Number(confidenceRaw);
+        if (state.positionNeedsVerification === true || calibration.positionNeedsVerification === true) {
+            return { reason: 'position_verification_required' };
+        }
+        if (calibration.powerLossDuringMove === true) {
+            return { reason: 'power_loss_verify' };
+        }
+        if (Number.isFinite(confidence) && confidence < 70) {
+            return { reason: 'low_confidence_verify' };
+        }
+        return null;
+    }
+
     function makeCommandId(deviceId) {
         return `${cleanId(deviceId)}-${now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     }
@@ -235,7 +265,20 @@
             if (id && item.deviceId !== id) return true;
             return !predicate(item);
         });
-        if (after.length !== before.length) saveCommandQueue(after);
+        if (after.length !== before.length) {
+            saveCommandQueue(after);
+            return true;
+        }
+        return false;
+    }
+
+    function clearPositionCommands(deviceId, reason) {
+        const id = cleanId(deviceId);
+        if (!id) return false;
+        const removed = removeQueuedCommand(id, item => item.kind === 'position');
+        clearMqttShortQueue(id);
+        clearPendingTarget(id, reason || 'cancelled');
+        return removed;
     }
 
     function clearExecutedCommand(deviceId, payload) {
@@ -276,6 +319,17 @@
         const target = commandTarget(payload);
         const commandId = opts.commandId || payload.commandId || makeCommandId(id);
         const wirePayload = withCommandId(id, payload, commandId);
+        if (kind === 'stop' || kind === 'emergencyStop') {
+            clearPositionCommands(id, kind === 'emergencyStop' ? 'emergency_stopped' : 'stopped');
+        }
+        if (kind === 'position' && !wirePayload.calibrationSession) {
+            const verificationIssue = positionVerificationIssue(id);
+            if (verificationIssue) {
+                markRejected(id, verificationIssue.reason, target);
+                clearMqttShortQueue(id);
+                return { sent: false, queued: false, commandId, payload: wirePayload, reason: verificationIssue.reason };
+            }
+        }
         if (kind === 'position' && target !== null) {
             updatePendingTarget(id, target, 'pending', commandId, opts.source || 'app');
         }
@@ -372,7 +426,12 @@
         commandFlushTimer = setTimeout(flushCommands, delay || COMMAND_RETRY_MS);
     }
 
-    function handleCommandState(deviceId, state) {
+    function isFreshDeviceState(meta) {
+        return !!meta && meta.source === 'mqtt' && meta.messageType === 'state' && meta.retained !== true;
+    }
+
+    function handleCommandState(deviceId, state, meta) {
+        if (!isFreshDeviceState(meta)) return false;
         const id = cleanId(deviceId);
         if (!id || !state) return false;
         let changed = false;
@@ -475,7 +534,10 @@
         const client = mqttClient();
         if (!client || !client.connected || typeof client.publishConfig !== 'function') return false;
 
-        const sent = client.publishConfig(id, item.payload);
+        const sent = client.publishConfig(id, item.payload, {
+            queue: false,
+            localFallback: false
+        });
         item.attempts = (item.attempts || 0) + 1;
         item.updatedAt = now();
         writeJson(cfgKey(id), item);
@@ -498,7 +560,8 @@
         (Array.isArray(ids) ? ids : []).forEach(id => attemptConfigSync(id));
     }
 
-    function handleConfigState(deviceId, state) {
+    function handleConfigState(deviceId, state, meta) {
+        if (!isFreshDeviceState(meta)) return false;
         const id = cleanId(deviceId);
         if (!id || !state) return false;
         const item = readJson(cfgKey(id), null);
@@ -518,27 +581,22 @@
         const ackClient = mqttClient();
         if (echoed !== undefined && ackClient && ackClient.connected && (item.attempts || 0) < CFG_MAX_ATTEMPTS) {
             attemptConfigSync(id);
-        } else if ((item.attempts || 0) >= CFG_MAX_ATTEMPTS && (state.position !== undefined || state.blindPosition !== undefined)) {
-            // Compatibility fallback for older firmware without cfgRev echo.
-            try { localStorage.removeItem(cfgKey(id)); } catch (e) {}
-            removeConfigDevice(id);
-            return true;
         }
         return false;
     }
 
-    function handleState(deviceId, state) {
-        const a = handleCommandState(deviceId, state);
-        const b = handleConfigState(deviceId, state);
+    function handleState(deviceId, state, meta) {
+        const a = handleCommandState(deviceId, state, meta);
+        const b = handleConfigState(deviceId, state, meta);
         return a || b;
     }
 
     function init(options) {
         const opts = options || {};
-        if (opts.deviceIds) {
+        if (opts.config !== false && opts.deviceIds) {
             opts.deviceIds.map(cleanId).filter(Boolean).forEach(registerConfigDevice);
         }
-        flushAllConfigSyncs(opts.deviceIds);
+        if (opts.config !== false) flushAllConfigSyncs(opts.deviceIds);
         flushCommands();
     }
 
@@ -548,6 +606,7 @@
         enqueue: enqueueCommand,
         clearBySource,
         clearExecuted: clearExecutedCommand,
+        clearPositionCommands,
         flush: flushCommands,
         handleState: handleCommandState,
         markRejected,

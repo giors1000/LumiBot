@@ -206,7 +206,9 @@
         if (saved.rules && typeof saved.rules === 'object') {
             payload.rules = { ...DEFAULT_RULES, ...saved.rules };
         }
-        if (saved.linkedDeviceId) payload.linkedDeviceId = saved.linkedDeviceId;
+        if (Object.prototype.hasOwnProperty.call(saved, 'linkedDeviceId')) {
+            payload.linkedDeviceId = saved.linkedDeviceId || null;
+        }
         return payload;
     }
 
@@ -258,12 +260,12 @@
         (deviceIds || []).forEach(flushPendingConfigSync);
     }
 
-    function handleConfigAck(deviceId, state) {
+    function handleConfigAck(deviceId, state, meta) {
         const id = cleanId(deviceId);
         if (!id || !state) return false;
 
         if (global.BlindConfigSync && typeof global.BlindConfigSync.handleState === 'function') {
-            return global.BlindConfigSync.handleState(id, state);
+            return global.BlindConfigSync.handleState(id, state, meta);
         }
 
         let pending;

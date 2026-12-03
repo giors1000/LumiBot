@@ -34,7 +34,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=412.2">
+    <link rel="stylesheet" href="styles.css?v=2.8.7">
 
     <style>
         /* Setup Page - Mobile First */
@@ -77,13 +77,16 @@
             display: flex;
             align-items: center;
             gap: 8px;
+            min-height: 44px;
             color: var(--accent);
             font-weight: 600;
             background: none;
             border: none;
             font-size: 16px;
             cursor: pointer;
-            padding: 8px 0;
+            padding: 8px 6px;
+            margin-left: -6px;
+            border-radius: 12px;
             font-family: var(--font-family);
         }
 
@@ -208,6 +211,8 @@
             display: flex;
             flex-direction: column;
             min-height: 0;
+            width: 100%;
+            max-width: 100%;
             /* Allow shrinking for scroll */
         }
 
@@ -216,12 +221,15 @@
             flex-direction: column;
             flex: 1;
             min-height: 0;
+            width: 100%;
+            max-width: 100%;
             /* Allow content to scroll */
             animation: stepSlideIn 0.5s cubic-bezier(0.16, 1, 0.3, 1);
         }
 
         .step.active {
             display: flex;
+            transform: none;
         }
 
         .step.exiting {
@@ -265,7 +273,7 @@
             font-weight: 800;
             margin-bottom: 6px;
             color: var(--text-primary);
-            letter-spacing: -0.02em;
+            letter-spacing: 0;
         }
 
         .step-subtitle {
@@ -296,7 +304,10 @@
             border: 2px solid var(--border-glass);
             border-radius: 18px;
             padding: 22px;
+            width: 100%;
+            min-height: 104px;
             cursor: pointer;
+            touch-action: manipulation;
             transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
             display: flex;
             align-items: center;
@@ -1304,6 +1315,7 @@
             display: flex;
             flex-direction: column;
             justify-content: flex-end;
+            background: linear-gradient(180deg, transparent 0%, var(--bg-primary) 58%);
         }
 
         /* Nav Group - Independent Transitions */
@@ -1335,6 +1347,7 @@
         .nav-btn {
             flex: 1;
             padding: 16px;
+            min-height: 54px;
             border-radius: 16px;
             font-family: var(--font-family);
             font-size: 15px;
@@ -1545,7 +1558,7 @@
         .sp-phase-name {
             font-size: 15px;
             font-weight: 800;
-            letter-spacing: -0.01em;
+            letter-spacing: 0;
             background: var(--accent-gradient);
             -webkit-background-clip: text;
             background-clip: text;
@@ -1678,7 +1691,7 @@
             font-size: 22px;
             font-weight: 800;
             color: var(--text-primary);
-            letter-spacing: -0.02em;
+            letter-spacing: 0;
             line-height: 1.15;
             margin-bottom: 2px;
         }
@@ -3087,6 +3100,109 @@
             letter-spacing: 0.06em;
             margin-top: 4px;
         }
+        @media (max-width: 480px) {
+            .step {
+                animation-name: stepRiseInMobile;
+            }
+
+            .step.active {
+                transform: none !important;
+            }
+
+            .step-content {
+                padding-bottom: max(116px, calc(92px + env(safe-area-inset-bottom)));
+            }
+
+            .connection-card {
+                padding: 20px;
+            }
+        }
+
+        @keyframes stepRiseInMobile {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+                filter: blur(4px);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+                filter: none;
+            }
+        }
+
+        /* Commercial mobile polish */
+        .step-title,
+        .sp-phase-name,
+        .sp-hero-title,
+        .sp-card-title,
+        .sp-type-badge {
+            letter-spacing: 0;
+        }
+
+        .setup-footer {
+            max-width: 720px;
+            margin: 0 auto;
+            padding: 14px 18px;
+            padding-bottom: max(14px, env(safe-area-inset-bottom));
+            border-top: 1px solid var(--border-glass);
+            background:
+                linear-gradient(180deg, transparent 0%, var(--bg-primary) 38%),
+                rgba(10, 10, 15, 0.86);
+            backdrop-filter: blur(18px) saturate(160%);
+            -webkit-backdrop-filter: blur(18px) saturate(160%);
+        }
+
+        [data-theme="light"] .setup-footer {
+            background:
+                linear-gradient(180deg, transparent 0%, var(--bg-primary) 38%),
+                rgba(248, 248, 252, 0.88);
+        }
+
+        .nav-btn {
+            min-height: 56px;
+            border-radius: 14px;
+            letter-spacing: 0;
+        }
+
+        .connection-card {
+            min-height: 96px;
+            padding: 18px;
+            border-width: 1px;
+            border-radius: 20px;
+        }
+
+        .connection-info {
+            min-width: 0;
+        }
+
+        .connection-title {
+            letter-spacing: 0;
+        }
+
+        .connection-desc {
+            max-width: 30ch;
+        }
+
+        body.is-stepper .sp-progress {
+            margin-bottom: 18px;
+        }
+
+        @media (max-width: 390px) {
+            .setup-page {
+                padding-left: 18px;
+                padding-right: 18px;
+            }
+
+            .step-title {
+                font-size: 22px;
+            }
+
+            .connection-card {
+                gap: 14px;
+            }
+        }
     </style>
 </head>
 
@@ -3094,8 +3210,8 @@
     <div class="setup-page">
         <!-- Header -->
         <header class="setup-header">
-            <button class="back-btn" id="backBtn">← Back</button>
-            <button class="theme-btn" id="themeToggle"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+            <button class="back-btn" id="backBtn" aria-label="Go back">← Back</button>
+            <button class="theme-btn" id="themeToggle" aria-label="Toggle theme"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
         </header>
 
         <!-- Progress -->
@@ -3136,18 +3252,18 @@
                 <div class="step-content">
                     <div class="connection-grid">
                         <div class="connection-card" data-method="bluetooth">
-                            <div class="connection-icon"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg></div>
+                            <div class="connection-icon"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></svg></div>
                             <div class="connection-info">
                                 <h3 class="connection-title">Bluetooth</h3>
-                                <p class="connection-desc">Quick wireless setup using BLE</p>
+                                <p class="connection-desc">Fast nearby pairing with Bluetooth</p>
                             </div>
                         </div>
 
-                        <div class="connection-card" data-method="wifi">
+                        <div class="connection-card" data-method="wifi" data-device-type="stepper">
                             <div class="connection-icon"><svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/></svg></div>
                             <div class="connection-info">
-                                <h3 class="connection-title" style="display: flex; align-items: center; gap: 8px;">WiFi Direct <span class="sp-pill" style="font-size: 9px; padding: 2px 6px; text-transform: uppercase;">iOS Ready</span></h3>
-                                <p class="connection-desc">Setup via local device hotspot (No Internet Required)</p>
+                                <h3 class="connection-title" style="display: flex; align-items: center; gap: 8px;">LumiBlind Hotspot <span class="sp-pill" style="font-size: 9px; padding: 2px 6px; text-transform: uppercase;">iOS Ready</span></h3>
+                                <p class="connection-desc">For LumiBlind models that advertise setup-hotspot support</p>
                             </div>
                         </div>
                     </div>
@@ -3465,21 +3581,22 @@
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics-compat.js"></script>
-    <script src="app.js?v=411.0"></script>
-    <script src="auth.js?v=411.0"></script>
-    <script src="device-service.js?v=446.0"></script>
-    <script src="home-service.js?v=411.0"></script>
+    <script src="app.js?v=2.8.7"></script>
+    <script src="auth.js?v=2.8.7"></script>
+    <script src="device-service.js?v=2.8.7"></script>
+    <script src="home-service.js?v=2.8.7"></script>
     <script src="paho-mqtt.min.js"></script>
-    <script src="mqtt.js?v=447.0"></script>
-    <script src="blind-schema.js?v=446.0"></script>
-    <script src="blind-renderer.js?v=418.0"></script>
-    <script src="setup.js?v=446.0"></script>
+    <script src="runtime-config.js?v=2.8.7"></script>
+    <script src="mqtt.js?v=2.8.7"></script>
+    <script src="blind-schema.js?v=2.8.7"></script>
+    <script src="blind-renderer.js?v=2.8.7"></script>
+    <script src="setup.js?v=2.8.7"></script>
 
     <!-- Service Worker Registration -->
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js?v=432')
+                navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
                     .then(reg => console.log('[PWA] Service Worker registered:', reg.scope))
                     .catch(err => console.warn('[PWA] Service Worker registration failed:', err));
             });

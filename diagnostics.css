@@ -20,6 +20,9 @@ html:has(.diagnostics-page) body {
     overflow-y: auto !important;
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
+    background:
+        radial-gradient(110% 80% at 100% 0%, rgba(124, 58, 237, 0.08), transparent 52%),
+        var(--bg-primary);
 }
 
 .diagnostics-page .tab-content {
@@ -28,6 +31,8 @@ html:has(.diagnostics-page) body {
     padding-left: calc(var(--spacing-lg) + env(safe-area-inset-left));
     padding-right: calc(var(--spacing-lg) + env(safe-area-inset-right));
     width: 100%;
+    max-width: 760px;
+    margin: 0 auto;
 }
 
 /* ── Floating Header ─────────────────────────── */
@@ -113,6 +118,8 @@ html:has(.diagnostics-page) body {
     -webkit-text-fill-color: transparent;
     background-clip: text;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     margin: 0;
 }
 
@@ -162,8 +169,15 @@ html:has(.diagnostics-page) body {
     align-items: center;
     justify-content: space-between;
     cursor: pointer;
-    padding: 2px 0;
+    min-height: 48px;
+    padding: 8px 10px;
+    border-radius: 14px;
     -webkit-tap-highlight-color: transparent;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.section-head:active {
+    background: rgba(255, 255, 255, 0.04);
 }
 
 .section-head-left {
@@ -227,7 +241,9 @@ html:has(.diagnostics-page) body {
     background: var(--bg-glass);
     border-radius: var(--radius-xl);
     border: 1px solid var(--border-glass);
+    border-top-color: var(--border-top-highlight);
     overflow: hidden;
+    box-shadow: var(--shadow-sm);
 }
 
 .settings-card {
@@ -243,7 +259,7 @@ html:has(.diagnostics-page) body {
 }
 
 .stat-card {
-    padding: var(--spacing-lg);
+    padding: clamp(14px, 4vw, var(--spacing-lg));
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -283,6 +299,8 @@ html:has(.diagnostics-page) body {
     font-weight: 700;
     color: var(--text-primary);
     font-family: 'Roboto Mono', monospace;
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 
 .stat-value.small {
@@ -309,7 +327,7 @@ html:has(.diagnostics-page) body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: var(--spacing-md) var(--spacing-lg);
+    padding: 14px clamp(14px, 4vw, var(--spacing-lg));
     border-bottom: 1px solid rgba(255, 255, 255, 0.03);
     gap: 8px;
 }
@@ -327,7 +345,7 @@ html:has(.diagnostics-page) body {
 }
 
 .settings-row-label {
-    font-weight: 500;
+    font-weight: 700;
     font-size: 14px;
 }
 
@@ -343,6 +361,63 @@ html:has(.diagnostics-page) body {
     align-items: center;
     gap: var(--spacing-sm);
     flex-shrink: 0;
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+@media (max-width: 420px) {
+    .diagnostics-page .tab-content {
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-bottom: calc(96px + env(safe-area-inset-bottom));
+    }
+
+    .floating-header-container {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
+    .diagnostics-grid {
+        gap: 10px;
+    }
+
+    .stat-card {
+        min-height: 96px;
+    }
+
+    .stat-value {
+        font-size: 20px;
+    }
+
+    .stat-value.small,
+    .highlight-val {
+        font-size: 13px;
+    }
+
+    .settings-row {
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .settings-row-value {
+        max-width: 52%;
+    }
+}
+
+.settings-row-value input,
+.settings-row-value select {
+    min-height: 44px;
+    border-radius: 10px !important;
+    padding: 8px 10px !important;
+    font-family: var(--font-family);
+}
+
+.settings-row-value input[type="range"] {
+    min-height: 44px;
+    padding: 0 !important;
 }
 
 /* ── Progress Bars ───────────────────────────── */
@@ -690,7 +765,8 @@ html:has(.diagnostics-page) body {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 14px;
+    padding: 12px 14px;
+    min-height: 48px;
     border-radius: var(--radius-md);
     font-size: var(--font-size-sm);
     font-weight: 600;
@@ -781,9 +857,21 @@ html:has(.diagnostics-page) body {
     }
     .settings-row {
         padding: var(--spacing-md);
+        gap: 12px;
+        align-items: flex-start;
     }
     .action-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+    .btn-full {
+        grid-column: 1 / -1;
+    }
+    .settings-row-left {
+        min-width: 0;
+    }
+    .settings-row-value {
+        justify-content: flex-end;
     }
     .gate-grid {
         gap: 3px;

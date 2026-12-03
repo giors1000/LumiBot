@@ -23,6 +23,11 @@ const ConnectionState = {
     FAILED: 'failed'
 };
 
+const runtimeMqttConfig = (typeof window !== 'undefined' &&
+    window.ZAYLO_RUNTIME_CONFIG && window.ZAYLO_RUNTIME_CONFIG.mqtt)
+    ? window.ZAYLO_RUNTIME_CONFIG.mqtt
+    : {};
+
 const MQTTClient = {
     client: null,
     clientId: null,
@@ -34,6 +39,9 @@ const MQTTClient = {
     reconnectDelay: 2000,
     reconnectTimer: null,
     connectionMutex: false,
+    _activeConnectPromise: null,
+    _connectionGeneration: 0,
+    _forceReconnectTimer: null,
     lastConnectAttempt: 0,
     connectDebounceMs: 3000,
     protocolVersion: 3, // Default to v3 (MQTT 3.1) for max compatibility
@@ -65,11 +73,14 @@ const MQTTClient = {
     //   zaylo-BrokerIP / zaylo-BrokerPort / zaylo-BrokerPath
     //   zaylo-BrokerUser / zaylo-BrokerPass
     BROKER_DEFAULTS: {
-        broker: 'ernesto-heptamerous-lourdes.ngrok-free.dev',
-        port: 443,
-        wsPath: '/mqtt', // Mosquitto websockets default
-        username: 'lumibot',
-        password: 'GN469iors!'
+        broker: String(runtimeMqttConfig.host || runtimeMqttConfig.broker || ''),
+        port: Number(runtimeMqttConfig.port) || 0,
+        wsPath: Object.prototype.hasOwnProperty.call(runtimeMqttConfig, 'path')
+            ? String(runtimeMqttConfig.path)
+            : '/mqtt',
+        username: String(runtimeMqttConfig.username || ''),
+        password: String(runtimeMqttConfig.password || ''),
+        useSSL: runtimeMqttConfig.useSSL !== false
     },
 
     _defaultBrokerHost() {
@@ -97,7 +108,7 @@ const MQTTClient = {
             return localStorage.getItem('zaylo-BrokerPass') || MQTTClient.BROKER_DEFAULTS.password;
         },
         set password(v) { this._passwordOverride = v; },
-        useSSL: true  // Required for WSS connection
+        get useSSL() { return MQTTClient.BROKER_DEFAULTS.useSSL; }
     },
 
     get connected() {
@@ -105,6 +116,12 @@ const MQTTClient = {
     },
 
     async connect(options = {}) {
+        if (!this.config.broker || !Number(this.config.port)) {
+            const error = new Error('MQTT runtime configuration is missing');
+            this._setConnectionState(ConnectionState.FAILED);
+            this.callbacks.onError.forEach(cb => { try { cb(error); } catch (e) {} });
+            throw error;
+        }
         // HTTPS Check
         if (window.location.protocol === 'https:' && !this.config.useSSL && !this.config.broker.includes('localhost')) {
             console.error('[MQTT] Secure Context: Mixed content will block ws://. Use wss://.');
@@ -113,9 +130,15 @@ const MQTTClient = {
         const PahoLib = (typeof Paho !== 'undefined' && Paho.MQTT) ? Paho.MQTT : (typeof Paho !== 'undefined' ? Paho : null);
         if (!PahoLib) return Promise.reject('Paho missing');
 
+        if (this.connected) return true;
+        if (this.connectionMutex) {
+            return this._activeConnectPromise || false;
+        }
+
         const now = Date.now();
-        if (now - this.lastConnectAttempt < this.connectDebounceMs) return;
-        if (this.connectionMutex) return;
+        if (now - this.lastConnectAttempt < this.connectDebounceMs) {
+            return this._activeConnectPromise || false;
+        }
 
         this.connectionMutex = true;
         this.lastConnectAttempt = now;
@@ -137,7 +160,9 @@ const MQTTClient = {
 
         this._fullCleanup();
 
-        return new Promise((resolve, reject) => {
+        const attemptGeneration = this._connectionGeneration;
+        let attemptClient = null;
+        const attemptPromise = new Promise((resolve, reject) => {
             try {
                 // Effective ws path: a fallback being trialled (after a code-8
                 // socket failure) wins for THIS attempt only; the saved setting is
@@ -151,14 +176,15 @@ const MQTTClient = {
                     console.debug(`[MQTT] Client ID: ${this.clientId}, Protocol: MQTT v${this.protocolVersion === 4 ? '3.1.1' : '3.1'}`);
                 }
 
-                this.client = new PahoLib.Client(
+                attemptClient = new PahoLib.Client(
                     this.config.broker,
                     Number(this.config.port),
                     wsPath,  // Use configurable path (default: /mqtt)
                     this.clientId
                 );
-                this.client.onConnectionLost = (r) => this._onConnectionLost(r);
-                this.client.onMessageArrived = (m) => this._onMessageArrived(m);
+                this.client = attemptClient;
+                attemptClient.onConnectionLost = (r) => this._onConnectionLost(r);
+                attemptClient.onMessageArrived = (m) => this._onMessageArrived(m);
 
                 const opts = {
                     useSSL: this.config.useSSL,
@@ -167,6 +193,11 @@ const MQTTClient = {
                     cleanSession: true,
                     mqttVersion: this.protocolVersion,
                     onSuccess: () => {
+                        if (attemptGeneration !== this._connectionGeneration ||
+                            this.client !== attemptClient) {
+                            resolve(false);
+                            return;
+                        }
                         if (window.DEBUG) {
                             console.debug(`[MQTT] ✅ Connected using MQTT v${this.protocolVersion === 4 ? '3.1.1' : '3.1'}`);
                             console.debug(`[MQTT] ✅ Working path: ${wsPath || '(empty)'}`);
@@ -185,8 +216,15 @@ const MQTTClient = {
                         this._pathCycleComplete = false;
 
                         setTimeout(() => {
+                            if (attemptGeneration !== this._connectionGeneration ||
+                                this.client !== attemptClient ||
+                                !attemptClient.isConnected()) {
+                                resolve(false);
+                                return;
+                            }
                             this._setConnectionState(ConnectionState.CONNECTED);
                             this.connectionMutex = false;
+                            this._activeConnectPromise = null;
                             this.reconnectAttempts = 0;
 
                             // DEBOUNCE: Check if we reconnected before disconnect notification fired
@@ -205,8 +243,14 @@ const MQTTClient = {
                         }, 500);
                     },
                     onFailure: (err) => {
+                        if (attemptGeneration !== this._connectionGeneration ||
+                            this.client !== attemptClient) {
+                            resolve(false);
+                            return;
+                        }
                         console.error(`[MQTT] Connection failed (v${this.protocolVersion}):`, err);
                         this.connectionMutex = false;
+                        this._activeConnectPromise = null;
                         this._setConnectionState(ConnectionState.DISCONNECTED);
 
                         if (this.protocolVersion === 4) {
@@ -215,6 +259,12 @@ const MQTTClient = {
                             this.lastConnectAttempt = 0;
                             this.connect(this.config).then(resolve).catch(reject);
                         } else {
+                            // Initial failures need the same persistent retry policy
+                            // as established connections; otherwise an unattended PWA
+                            // opened during an outage remains disconnected forever.
+                            if (!this.intentionalDisconnect && !this.reconnectTimer) {
+                                this._attemptReconnect();
+                            }
                             reject(err);
                         }
                     }
@@ -225,12 +275,25 @@ const MQTTClient = {
                     opts.password = this.config.password;
                 }
 
-                this.client.connect(opts);
+                attemptClient.connect(opts);
             } catch (e) {
                 this.connectionMutex = false;
+                this._activeConnectPromise = null;
+                if (!this.intentionalDisconnect && !this.reconnectTimer) {
+                    this._attemptReconnect();
+                }
                 reject(e);
             }
         });
+
+        this._activeConnectPromise = attemptPromise;
+        const clearAttempt = () => {
+            if (this._activeConnectPromise === attemptPromise) {
+                this._activeConnectPromise = null;
+            }
+        };
+        attemptPromise.then(clearAttempt, clearAttempt);
+        return attemptPromise;
     },
 
     _setConnectionState(newState) {
@@ -242,6 +305,11 @@ const MQTTClient = {
 
     _onConnectionLost(response) {
         if (response.errorCode === 0) return;
+
+        // Invalidate a delayed onSuccess callback from this socket.
+        this._connectionGeneration++;
+        this.connectionMutex = false;
+        this._activeConnectPromise = null;
 
         const errorMessage = response.errorMessage || 'Unknown error';
         console.warn(`[MQTT] Connection lost (Code: ${response.errorCode}) - ${errorMessage}`);
@@ -299,6 +367,7 @@ const MQTTClient = {
     },
 
     _attemptReconnect() {
+        if (this.intentionalDisconnect) return;
         if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
 
         // NEVER stop retrying. The old 15-attempt cap (~5 minutes of backoff)
@@ -318,13 +387,174 @@ const MQTTClient = {
                 console.warn('[MQTT] Reconnect attempt failed:', err?.message || err);
                 this.connectionMutex = false;
                 this._setConnectionState(ConnectionState.DISCONNECTED);
-                if (!this.intentionalDisconnect) this._attemptReconnect();
+                if (!this.intentionalDisconnect && !this.reconnectTimer) {
+                    this._attemptReconnect();
+                }
             });
         }, delay);
     },
 
     publishControl(deviceId, payload, options = {}) {
         return this._publish(`lumibot/${deviceId.toUpperCase()}/set`, payload, options);
+    },
+
+    /**
+     * True only after this browser session has received a recent, non-retained
+     * state packet from the device. Broker connectivity or retained
+     * availability alone is not sufficient for time-sensitive commands.
+     */
+    hasLiveDeviceState(deviceId, maxAgeMs = this._staleConnectionThreshold + 15000) {
+        if (!deviceId) return false;
+        const state = this.getDeviceState(deviceId);
+        const lastLive = Number(state && state._lastLiveStateAt);
+        return !!state &&
+            state._online === true &&
+            Number.isFinite(lastLive) &&
+            lastLive > 0 &&
+            Date.now() - lastLive <= maxAgeMs;
+    },
+
+    /**
+     * Publish a non-replayable command and resolve only after a fresh device
+     * state satisfies the caller's predicate. This is intended for transitions
+     * such as sleep start/end where replaying an offline command is harmful.
+     */
+    publishControlAndConfirm(deviceId, payload, predicate, options = {}) {
+        const id = String(deviceId || '').trim().toUpperCase();
+        const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 8000;
+
+        if (!id) return Promise.reject(new Error('No device selected'));
+        if (!this.connected) return Promise.reject(new Error('MQTT broker is not connected'));
+        if (options.requireLive !== false && !this.hasLiveDeviceState(id, options.maxLiveAgeMs)) {
+            return Promise.reject(new Error('Device is offline or has not sent live state'));
+        }
+        if (typeof predicate !== 'function') {
+            return Promise.reject(new TypeError('A confirmation predicate is required'));
+        }
+
+        return new Promise((resolve, reject) => {
+            let settled = false;
+            let refreshTimer = null;
+
+            const finish = (error, state) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timeoutTimer);
+                if (refreshTimer) clearTimeout(refreshTimer);
+                this.off('onStateUpdate', onState);
+                error ? reject(error) : resolve(state);
+            };
+
+            const onState = (incomingId, state, meta = {}) => {
+                if (incomingId !== id ||
+                    meta.source !== 'mqtt' ||
+                    meta.messageType !== 'state' ||
+                    meta.retained === true) {
+                    return;
+                }
+
+                try {
+                    if (predicate(state, meta)) finish(null, state);
+                } catch (error) {
+                    finish(error instanceof Error ? error : new Error(String(error)));
+                }
+            };
+
+            const timeoutTimer = setTimeout(() => {
+                finish(new Error('Device did not confirm the command'));
+            }, timeoutMs);
+
+            this.on('onStateUpdate', onState);
+
+            const sent = this.publishControl(id, payload, {
+                queue: false,
+                localFallback: false
+            });
+
+            if (!sent) {
+                finish(new Error('Command could not be sent'));
+                return;
+            }
+
+            if (options.refreshState === true) {
+                const delay = Number(options.refreshDelayMs) >= 0
+                    ? Number(options.refreshDelayMs)
+                    : 150;
+                refreshTimer = setTimeout(() => {
+                    refreshTimer = null;
+                    this.publishControl(id, { command: 'getState' }, {
+                        queue: false,
+                        localFallback: false
+                    });
+                }, delay);
+            }
+        });
+    },
+
+    /**
+     * Publish a non-replayable configuration mutation and resolve only when a
+     * fresh, non-retained state packet proves the device applied it.
+     */
+    publishConfigAndConfirm(deviceId, payload, predicate, options = {}) {
+        const id = String(deviceId || '').trim().toUpperCase();
+        const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 8000;
+
+        if (!id) return Promise.reject(new Error('No device selected'));
+        if (!this.connected) return Promise.reject(new Error('MQTT broker is not connected'));
+        if (options.requireLive !== false && !this.hasLiveDeviceState(id, options.maxLiveAgeMs)) {
+            return Promise.reject(new Error('Device is offline or has not sent live state'));
+        }
+        if (typeof predicate !== 'function') {
+            return Promise.reject(new TypeError('A confirmation predicate is required'));
+        }
+
+        return new Promise((resolve, reject) => {
+            let settled = false;
+            let refreshTimer = null;
+            const finish = (error, state) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timeoutTimer);
+                if (refreshTimer) clearTimeout(refreshTimer);
+                this.off('onStateUpdate', onState);
+                error ? reject(error) : resolve(state);
+            };
+            const onState = (incomingId, state, meta = {}) => {
+                if (incomingId !== id || meta.source !== 'mqtt' ||
+                    meta.messageType !== 'state' || meta.retained === true) return;
+                try {
+                    if (predicate(state, meta)) finish(null, state);
+                } catch (error) {
+                    finish(error instanceof Error ? error : new Error(String(error)));
+                }
+            };
+            const timeoutTimer = setTimeout(() => {
+                finish(new Error('Device did not confirm the configuration change'));
+            }, timeoutMs);
+
+            this.on('onStateUpdate', onState);
+            const sent = this.publishConfig(id, payload, {
+                queue: false,
+                localFallback: false
+            });
+            if (!sent) {
+                finish(new Error('Configuration change could not be sent'));
+                return;
+            }
+
+            if (options.refreshState !== false) {
+                const delay = Number(options.refreshDelayMs) >= 0
+                    ? Number(options.refreshDelayMs)
+                    : 150;
+                refreshTimer = setTimeout(() => {
+                    refreshTimer = null;
+                    this.publishControl(id, { command: 'getState' }, {
+                        queue: false,
+                        localFallback: false
+                    });
+                }, delay);
+            }
+        });
     },
 
     publishStepperControl(deviceId, payload, options = {}) {
@@ -388,8 +618,15 @@ const MQTTClient = {
             try { localStorage.setItem(`zaylo-local-ip-${id}`, localIp); } catch (e) {}
         }
         this.deviceStates.set(id, merged);
-        if (typeof StateStore !== 'undefined') StateStore.update(id, merged);
-        this.callbacks.onStateUpdate.forEach(cb => { try { cb(id, merged); } catch (e) { } });
+        const meta = {
+            source: 'local-http',
+            messageType: 'state',
+            retained: false,
+            receivedAt: Date.now(),
+            fields: Object.keys(status)
+        };
+        if (typeof StateStore !== 'undefined') StateStore.update(id, merged, meta);
+        this.callbacks.onStateUpdate.forEach(cb => { try { cb(id, merged, meta); } catch (e) { } });
     },
 
     // True when this page cannot reach plain-http LAN endpoints: browsers block
@@ -472,7 +709,6 @@ const MQTTClient = {
         }
 
         const msgs = [...this.pendingMessages.entries()];
-        this.pendingMessages.clear();
 
         if (msgs.length > 0 && window.DEBUG) {
             console.debug(`[MQTT] Flushing ${msgs.length} deduplicated pending message(s)`);
@@ -482,11 +718,23 @@ const MQTTClient = {
             // Only send messages that are less than 60 seconds old
             if (Date.now() - m.ts < 60000) {
                 setTimeout(() => {
-                    // Re-check connection before sending
+                    // Keep the entry until a send succeeds. A reconnect that
+                    // drops during this staggered flush must not lose commands.
+                    const current = this.pendingMessages.get(topic);
+                    if (current !== m) return; // a newer latest-wins command replaced it
                     if (this.connected) {
-                        this._publish(topic, m.payload);
+                        const sent = this._publish(topic, m.payload, {
+                            queue: false,
+                            localFallback: false
+                        });
+                        if (sent) {
+                            if (this.pendingMessages.get(topic) === m) this.pendingMessages.delete(topic);
+                        }
                     }
                 }, i * 100);
+            } else {
+                const current = this.pendingMessages.get(topic);
+                if (current === m) this.pendingMessages.delete(topic);
             }
         });
     },
@@ -496,7 +744,9 @@ const MQTTClient = {
         const topics = {
             state: `lumibot/${id}/state`,
             availability: `lumibot/${id}/availability`,
-            diagnostics: `lumibot/${id}/diagnostics`
+            diagnostics: `lumibot/${id}/diagnostics`,
+            wifiScan: `lumibot/${id}/wifi-scan`,
+            wifiChangeAck: `lumibot/${id}/wifi-change-ack`
         };
         // config-export / config-import-ack are a Zaylo SWITCH firmware feature;
         // the blinds firmware never publishes them, so subscribing for blind
@@ -570,8 +820,6 @@ const MQTTClient = {
             if (window.DEBUG) console.debug(`[MQTT] Skipping duplicate subscription: ${subKey}`);
             return;
         }
-        this._activeSubscriptions.add(subKey);
-
         try {
             // Subscribe to BOTH topics immediately for fast online detection
             // State topic uses QoS 0 (fire and forget - frequent updates)
@@ -590,8 +838,12 @@ const MQTTClient = {
             if (topics.configImportAck) {
                 this.client.subscribe(topics.configImportAck, { qos: 1 });
             }
+            if (topics.wifiScan) this.client.subscribe(topics.wifiScan, { qos: 1 });
+            if (topics.wifiChangeAck) this.client.subscribe(topics.wifiChangeAck, { qos: 1 });
+            this._activeSubscriptions.add(subKey);
             if (window.DEBUG) console.debug(`[MQTT] Subscribed to: ${topics.state}, ${topics.availability}, ${topics.diagnostics || '-'}, ${topics.configExport || '-'}`);
         } catch (e) {
+            this._activeSubscriptions.delete(subKey);
             console.warn('[MQTT] Subscription error:', e.message || e);
         }
     },
@@ -622,7 +874,10 @@ const MQTTClient = {
 
     _fullCleanup() {
         // Clear reconnect timer
-        if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
 
         // DEBOUNCE: Clear disconnect timer
         if (this._disconnectTimer) {
@@ -656,6 +911,13 @@ const MQTTClient = {
     disconnect() {
         if (window.DEBUG) console.debug('[MQTT] Intentional disconnect requested');
         this.intentionalDisconnect = true;
+        this._connectionGeneration++;
+        this.connectionMutex = false;
+        this._activeConnectPromise = null;
+        if (this._forceReconnectTimer) {
+            clearTimeout(this._forceReconnectTimer);
+            this._forceReconnectTimer = null;
+        }
         this._fullCleanup();
         this._setConnectionState(ConnectionState.DISCONNECTED);
     },
@@ -667,8 +929,18 @@ const MQTTClient = {
     forceReconnect() {
         console.debug('[MQTT] 🔄 Force reconnect requested (PWA resume or stale connection)');
 
+        // Visibility, focus, and network events commonly arrive together. A
+        // generation token invalidates late callbacks from the old socket, and
+        // the timer coalesces those events into one replacement connection.
+        this._connectionGeneration++;
+        if (this._forceReconnectTimer) {
+            clearTimeout(this._forceReconnectTimer);
+            this._forceReconnectTimer = null;
+        }
+
         // Clear all blocking state
         this.connectionMutex = false;
+        this._activeConnectPromise = null;
         this.lastConnectAttempt = 0;
         this.reconnectAttempts = 0;
         this.intentionalDisconnect = false;
@@ -681,11 +953,16 @@ const MQTTClient = {
         this._setConnectionState(ConnectionState.DISCONNECTED);
 
         // Add a small delay to ensure cleanup handles sockets before reconnecting
-        setTimeout(() => {
+        const generation = this._connectionGeneration;
+        this._forceReconnectTimer = setTimeout(() => {
+            this._forceReconnectTimer = null;
+            if (generation !== this._connectionGeneration) return;
             if (!this.intentionalDisconnect) {
                 this.connect(this.config).catch(e => {
                     console.warn('[MQTT] Force reconnect failed, will retry:', e);
-                    this._attemptReconnect();
+                    if (!this.intentionalDisconnect && !this.reconnectTimer) {
+                        this._attemptReconnect();
+                    }
                 });
             }
         }, 100);
@@ -808,6 +1085,9 @@ const MQTTClient = {
 
         const topic = message.destinationName;
         const payload = message.payloadString;
+        const receivedAt = Date.now();
+        const retained = message.retained === true;
+        const messageMeta = { source: 'mqtt', receivedAt, retained, topic };
 
         // DEBUG: Log everything if debug mode is on
         if (window.DEBUG) {
@@ -825,16 +1105,16 @@ const MQTTClient = {
                     const data = JSON.parse(payload);
                     if (kind.toLowerCase() === 'config-export') {
                         if (typeof this._configExportHandler === 'function') {
-                            try { this._configExportHandler(data); } catch (e) {
+                            let handled = true;
+                            try { handled = this._configExportHandler(data, messageMeta) !== false; } catch (e) {
                                 console.warn('[MQTT] configExport handler threw', e);
                             }
-                            // One-shot: clear after dispatch.
-                            this._configExportHandler = null;
+                            if (handled) this._configExportHandler = null;
                         }
                     } else {
                         // import-ack — surface as a toast-style event if anyone is listening.
                         this.callbacks.onMessage.forEach(cb => {
-                            try { cb(topic, data); } catch (e) { }
+                            try { cb(topic, data, messageMeta); } catch (e) { }
                         });
                     }
                 } catch (e) {
@@ -850,7 +1130,7 @@ const MQTTClient = {
             if (diagMatch) {
                 let data = payload;
                 try { data = JSON.parse(payload); } catch (e) { /* leave raw */ }
-                this.callbacks.onMessage.forEach(cb => { try { cb(topic, data); } catch (e) { } });
+                this.callbacks.onMessage.forEach(cb => { try { cb(topic, data, messageMeta); } catch (e) { } });
                 return;
             }
         }
@@ -862,23 +1142,40 @@ const MQTTClient = {
 
         // Handle Wi-Fi scan and change ACK messages directly by forwarding to callbacks
         if (type === 'wifi-scan' || type === 'wifi-change-ack') {
-            this.callbacks.onMessage.forEach(cb => { try { cb(topic, payload); } catch (e) { } });
+            this.callbacks.onMessage.forEach(cb => { try { cb(topic, payload, messageMeta); } catch (e) { } });
             return;
         }
 
-        // Initialize with explicit _online: false to avoid undefined
-        let state = this.deviceStates.get(deviceId) || { _online: false };
+        let state = { ...(this.deviceStates.get(deviceId) || { _online: undefined }) };
+        let incoming = {};
         if (type === 'state') {
             try {
-                Object.assign(state, JSON.parse(payload));
+                incoming = JSON.parse(payload);
+                if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+                    throw new Error('State payload must be a JSON object');
+                }
+
+                // Firmware omits sleepStart after a session ends. A normal
+                // merge would otherwise retain the previous session timestamp.
+                if (incoming.isSleeping === false &&
+                    !Object.prototype.hasOwnProperty.call(incoming, 'sleepStart')) {
+                    incoming.sleepStart = null;
+                }
+
+                Object.assign(state, incoming);
                 // CRITICAL FIX: If we receive ANY live (non-retained) state message from a device, it is DEFINITELY online.
                 // We ignore retained messages for this check because a retained state might arrive after a retained
                 // offline availability message during the initial connection sequence, falsely marking it online.
-                if (!message.retained) {
+                if (!retained) {
                     state._online = true;
+                    state._lastLiveStateAt = receivedAt;
+                    state._cacheIncomplete = false;
+                    state._waitingForLiveState = false;
+                    state._offlineConfirmed = false;
                 }
             } catch (e) {
                 console.warn('[MQTT] Failed to parse state payload:', e.message || e);
+                return;
             }
         } else if (type === 'availability') {
             // Availability topic: explicit online/offline status from LWT
@@ -890,13 +1187,22 @@ const MQTTClient = {
             state._online = isOnline;
         }
 
+        const meta = {
+            source: 'mqtt',
+            messageType: type,
+            retained,
+            receivedAt,
+            fields: type === 'state' ? Object.keys(incoming) : ['_online'],
+            payload: type === 'state' ? incoming : undefined
+        };
+
         // Feed into Centralized State Store instead of just local maps
         this.deviceStates.set(deviceId, state);
         if (typeof StateStore !== 'undefined') {
-            StateStore.update(deviceId, state);
+            StateStore.update(deviceId, state, meta);
         }
 
-        this.callbacks.onStateUpdate.forEach(cb => { try { cb(deviceId, state); } catch (e) { } });
+        this.callbacks.onStateUpdate.forEach(cb => { try { cb(deviceId, state, meta); } catch (e) { } });
         this.callbacks.onMessage.forEach(cb => { try { cb(topic, payload); } catch (e) { } });
     },
 
@@ -1281,8 +1587,10 @@ const MQTTClient = {
                 return;
             }
         } else if (controlMatch) {
-            deviceId = controlMatch[1].toUpperCase();
-            localUrls = [`http://Zaylo-${deviceId}.local/api/control`];
+            // Zaylo switch firmware does not advertise or implement a local
+            // /api/control endpoint. Never pretend an unsupported fallback was
+            // attempted; only StepperMote's explicit local API is eligible.
+            return;
         } else {
             return; // Not a control topic, skip local fallback
         }

@@ -1151,11 +1151,6 @@ const DeviceRescue = {
   }
 };
 
-// Initialize after DOM load
-document.addEventListener('DOMContentLoaded', () => {
-    DeviceRescue.init();
-});
-
 // ============================================
 // Context Menu with Swipe-to-Dismiss
 // ============================================
@@ -2541,20 +2536,23 @@ function stopBlindGroup() {
     return;
   }
 
-  blindDevices.forEach(device => {
+  const results = blindDevices.map(device => {
     const deviceId = String(device.id || '').trim();
-    if (!deviceId) return;
-    _sendBlindDashboardStop(deviceId);
+    if (!deviceId) return { sent: false, queued: false };
+    const result = _sendBlindDashboardStop(deviceId) || { sent: false, queued: false };
     const pos = _getBlindPositionForDevice(device);
     if (pos !== null) {
       _blindTargetLock.set(deviceId, { target: pos, timestamp: Date.now() });
       _applyBlindDashboardPosition(deviceId, pos, 'Stopping');
     }
+    return result;
   });
 
   if (typeof Toast !== 'undefined') {
-    if (isConnected && Toast.success) Toast.success(`Stop sent to ${blindDevices.length} blinds`);
-    else if (Toast.info) Toast.info('MQTT offline - trying local stop on the LAN');
+    const sent = results.filter(result => result.sent).length;
+    if (sent === results.length && Toast.success) Toast.success(`Stop sent to ${sent} blinds`);
+    else if (sent === 0 && Toast.error) Toast.error('Stop could not be delivered to any blind');
+    else if (Toast.warning) Toast.warning(`Stop sent to ${sent} of ${results.length} blinds`);
   }
 
   updateBlindGroupControl();
@@ -3001,9 +2999,6 @@ async function renderDevices() {
 // ============================================
 function renderNoConnectionCard(list) {
   list.innerHTML = '';
-  const style = document.createElement('style');
-  style.textContent = '.device-card { touch-action: none !important; }';
-  document.head.appendChild(style);
 
   const card = document.createElement('div');
   card.className = 'device-card error-card';
@@ -3027,13 +3022,11 @@ function renderNoConnectionCard(list) {
 // Skeleton Loader - Premium shimmer effect
 function renderSkeletonLoader(list) {
   list.innerHTML = '';
-  // touch-action override for reliable drag handling
-  const style = document.createElement('style');
-  style.textContent = '.device-card { touch-action: none !important; }';
-  document.head.appendChild(style);
+  list.classList.add('is-loading');
+  list.classList.remove('is-empty');
   for (let i = 0; i < 2; i++) {
     const skeleton = document.createElement('div');
-    skeleton.className = 'device-card';
+    skeleton.className = 'device-card skeleton-card';
     skeleton.style.animationDelay = `${i * 0.08}s`;
     skeleton.style.pointerEvents = 'none';
     skeleton.innerHTML = `
@@ -3056,10 +3049,6 @@ function renderSkeletonLoader(list) {
     `;
     list.appendChild(skeleton);
   }
-
-  const addCard = createAddDeviceCard();
-  addCard.style.animationDelay = `${2 * 0.08}s`;
-  list.appendChild(addCard);
 }
 
 // Queued update buffer: if a render is requested during an active drag,
@@ -3074,10 +3063,21 @@ function renderDeviceList(devices, list, emptyState, countEl) {
     return;
   }
   // Always hide empty state - we always show add card now
-  if (emptyState) emptyState.classList.add('hidden');
+  list.classList.remove('is-loading');
+  list.classList.toggle('is-empty', devices.length === 0);
+  if (emptyState) emptyState.classList.toggle('hidden', devices.length !== 0);
 
   // Remove any skeleton loader cards and synthetic widgets before rendering real devices
   list.querySelectorAll('.device-card:not([data-device-id])').forEach(card => card.remove());
+  list.querySelectorAll('.skeleton-card').forEach(card => card.remove());
+
+  if (!devices.length) {
+    list.querySelector('.add-card')?.remove();
+    if (countEl) countEl.textContent = '0 devices';
+    updateBlindGroupControl(devices);
+    updateAmbientBackground();
+    return;
+  }
 
   // Map existing cards by ID for quick lookup
   const existingCards = new Map();
@@ -3210,9 +3210,7 @@ async function setupFirebaseSubscription(list, emptyState, countEl) {
       console.debug('[Index] Not authenticated or no home, keeping local devices');
       // Don't wipe local devices — render whatever is saved locally
       const localDevices = DeviceList.getAll();
-      if (localDevices.length > 0) {
-        renderDeviceList(localDevices, list, emptyState, countEl);
-      }
+      renderDeviceList(localDevices, list, emptyState, countEl);
       return;
     }
 
@@ -3249,7 +3247,10 @@ async function setupFirebaseSubscription(list, emptyState, countEl) {
       try {
         const pendingReg = JSON.parse(localStorage.getItem('zaylo-pending-device-reg') || '[]');
         if (Array.isArray(pendingReg)) {
-          pendingRegIds = new Set(pendingReg.map(d => d && d.id).filter(Boolean));
+          pendingRegIds = new Set(pendingReg
+            .filter(entry => entry && entry.uid === user.uid && entry.homeId === homeId)
+            .map(entry => entry.device && entry.device.id)
+            .filter(Boolean));
         }
       } catch (e) { /* corrupted queue — fall back to the time-based grace */ }
 
@@ -3289,13 +3290,6 @@ async function setupFirebaseSubscription(list, emptyState, countEl) {
 
       if (localJSON !== mergedJSON || localDevices.length !== mergedDevices.length || hasSkeletons) {
         // console.log('[Index] Device list/names changed, updating UI');
-
-        // SAFETY: If Firebase returns 0 devices but local has devices,
-        // skip the wipe — this likely means migration hasn't completed or rules blocked the read
-        if (mergedDevices.length === 0 && localDevices.length > 0) {
-          console.warn('[Index] ⚠️ Firebase returned 0 devices but local has', localDevices.length, '— keeping local (migration may be pending)');
-          return;
-        }
 
         // Update Local Storage with merged list (Firebase + recent local)
         // CRITICAL: Use DeviceList.STORAGE_KEY (scoped to homeId), NOT hardcoded 'zaylo-devices'
@@ -3399,7 +3393,7 @@ function updateAmbientBackground() {
   }
 }
 
-function handleCompactDeviceTap(card, deviceId) {
+async function handleCompactDeviceTap(card, deviceId) {
   const type = card.dataset.deviceType;
   const isBlindOrStepper = type === 'blind' || type === 'stepper';
 
@@ -3427,39 +3421,172 @@ function handleCompactDeviceTap(card, deviceId) {
     return;
   }
 
-  if (typeof MQTTClient === 'undefined') return;
-  if (!MQTTClient.connected) {
-    Toast.error('Not connected. Reconnecting...');
-    Haptic.error();
-    MQTTClient.connect();
-    return;
+  if (card.dataset.controlBusy === 'true') return;
+  setDashboardCardControlBusy(card, true);
+  if (typeof Haptic !== 'undefined') Haptic.selection();
+  try {
+    // Compact-card taps are another power-control surface. Route them through
+    // the same live-state confirmation and BEDTIME guard as the explicit
+    // power button; never display an optimistic OFF state that the firmware
+    // must reject while a sleep session is active.
+    await confirmDashboardPower(deviceId);
+    renderCanonicalDashboardCard(deviceId);
+    if (typeof Haptic !== 'undefined') Haptic.medium();
+  } catch (error) {
+    console.warn('[Index] Compact power change was not confirmed:', error);
+    renderCanonicalDashboardCard(deviceId);
+    if (typeof Toast !== 'undefined' && Toast.error) {
+      Toast.error(error?.message || 'Device did not confirm the power change');
+    }
+    if (typeof Haptic !== 'undefined') Haptic.error();
+  } finally {
+    setDashboardCardControlBusy(card, false);
   }
-
-  const currentState = MQTTClient.getDeviceState(deviceId);
-  const newState = !(currentState?.light ?? false);
-  MQTTClient.publishControl(deviceId, { light: newState });
-  if (typeof Haptic !== 'undefined') Haptic.medium();
-
-  card.classList.toggle('compact-active', newState);
-  const icon = card.querySelector('.device-icon');
-  if (icon) icon.classList.toggle('on', newState);
-  const status = card.querySelector('.device-status');
-  if (status) status.textContent = `Online • ${newState ? 'On' : 'Off'}`;
-  const chip = card.querySelector('.compact-action-chip');
-  if (chip) chip.textContent = newState ? 'Turn off' : 'Turn on';
-  const powerBtn = card.querySelector('[data-action="power"]');
-  if (powerBtn) powerBtn.classList.toggle('active', newState);
-  updateAmbientBackground();
 }
 
 // ============================================
 // Card Actions
 // ============================================
+const DASHBOARD_CONFIRM_TIMEOUT_MS = 10000;
+
+function createDashboardCommandId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `dashboard-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function requireLiveDashboardState(deviceId) {
+  if (typeof MQTTClient === 'undefined' || !MQTTClient.connected ||
+      !MQTTClient.hasLiveDeviceState(deviceId)) {
+    throw new Error('Device is offline or has not sent fresh state');
+  }
+  const state = MQTTClient.getDeviceState(deviceId);
+  if (!state) throw new Error('Fresh device state is unavailable');
+  return state;
+}
+
+async function confirmDashboardPower(deviceId) {
+  const current = requireLiveDashboardState(deviceId);
+  const light = current.light !== true;
+  // BEDTIME is required to keep the lamp on. Do not offer a second app path
+  // that can turn it off while a sleep session is active.
+  if (current.isSleeping === true && light === false) {
+    throw new Error('Exit Sleep mode before turning the light off');
+  }
+  if (current.light === light) return current;
+  return MQTTClient.publishControlAndConfirm(
+    deviceId,
+    { light, commandId: createDashboardCommandId() },
+    (state, meta) => Array.isArray(meta.fields) &&
+      meta.fields.includes('light') && state.light === light,
+    {
+      timeoutMs: DASHBOARD_CONFIRM_TIMEOUT_MS,
+      requireLive: true,
+      refreshState: true,
+      refreshDelayMs: 150
+    }
+  );
+}
+
+async function confirmDashboardMode(deviceId, rawMode) {
+  const mode = Number(rawMode);
+  if (![0, 1, 3, 4].includes(mode)) throw new Error('Invalid device mode');
+  const current = requireLiveDashboardState(deviceId);
+  const isSleeping = current.isSleeping === true;
+  if (Number(current.mode) === mode && isSleeping === (mode === 3)) return current;
+
+  const now = Math.floor(Date.now() / 1000);
+  const payload = {
+    mode,
+    lastUpdated: now,
+    commandId: createDashboardCommandId()
+  };
+  if (mode === 3) {
+    payload.sleep = true;
+    payload.sleepStart = now;
+  } else if (isSleeping || Number(current.mode) === 3) {
+    payload.sleep = false;
+    payload.sleepEnd = now;
+  }
+
+  return MQTTClient.publishControlAndConfirm(
+    deviceId,
+    payload,
+    (state, meta) => {
+      const fields = Array.isArray(meta.fields) ? meta.fields : [];
+      if (!fields.includes('mode') || Number(state.mode) !== mode) return false;
+      if (mode === 3) {
+        return fields.includes('isSleeping') && state.isSleeping === true &&
+          (Number(state.sleepStart) > 0 || state.sleepTrackingAvailable === false);
+      }
+      if (Object.prototype.hasOwnProperty.call(payload, 'sleep')) {
+        return fields.includes('isSleeping') && state.isSleeping === false;
+      }
+      return true;
+    },
+    {
+      timeoutMs: DASHBOARD_CONFIRM_TIMEOUT_MS,
+      requireLive: true,
+      refreshState: true,
+      refreshDelayMs: 150
+    }
+  );
+}
+
+async function confirmDashboardAlarm(deviceId, enabled) {
+  const current = requireLiveDashboardState(deviceId);
+  if (current.config && current.config.alarmEnabled === enabled) return current;
+  if (typeof MQTTClient.publishConfigAndConfirm !== 'function') {
+    throw new Error('Confirmed alarm updates are unavailable');
+  }
+  return MQTTClient.publishConfigAndConfirm(
+    deviceId,
+    { alarmEnabled: enabled },
+    (state, meta) => {
+      const fields = Array.isArray(meta.fields) ? meta.fields : [];
+      const nestedReported = fields.includes('config') && state.config &&
+        Object.prototype.hasOwnProperty.call(state.config, 'alarmEnabled');
+      const topReported = fields.includes('alarmEnabled') &&
+        Object.prototype.hasOwnProperty.call(state, 'alarmEnabled');
+      if (!nestedReported && !topReported) return false;
+      const reported = nestedReported ? state.config.alarmEnabled : state.alarmEnabled;
+      return reported === enabled;
+    },
+    {
+      timeoutMs: DASHBOARD_CONFIRM_TIMEOUT_MS,
+      requireLive: true,
+      refreshState: true,
+      refreshDelayMs: 150
+    }
+  );
+}
+
+function setDashboardCardControlBusy(card, busy) {
+  if (!card) return;
+  card.dataset.controlBusy = busy ? 'true' : 'false';
+  card.querySelectorAll('[data-action="power"], [data-mode]').forEach(control => {
+    control.disabled = busy;
+    control.setAttribute('aria-busy', busy ? 'true' : 'false');
+  });
+  const alarm = card.querySelector('[data-action="alarm"]');
+  if (alarm) {
+    alarm.setAttribute('aria-busy', busy ? 'true' : 'false');
+    alarm.setAttribute('aria-disabled', busy ? 'true' : 'false');
+    alarm.style.pointerEvents = busy ? 'none' : '';
+  }
+}
+
+function renderCanonicalDashboardCard(deviceId) {
+  const state = MQTTClient.getDeviceState(deviceId);
+  if (state) updateDeviceCard(deviceId, state);
+}
+
 function setupCardActions() {
   const list = document.getElementById('deviceList');
   if (!list) return;
 
-  list.addEventListener('click', (e) => {
+  list.addEventListener('click', async (e) => {
     const card = e.target.closest('.device-card');
     if (!card) return;
 
@@ -3491,7 +3618,7 @@ function setupCardActions() {
     if (typeof WidgetLayout !== 'undefined' && WidgetLayout.isCompact()
       && !e.target.closest('[data-action="menu"], button, .toggle-mini, [data-mode], .blind-quick-btn')) {
       e.preventDefault();
-      handleCompactDeviceTap(card, deviceId);
+      await handleCompactDeviceTap(card, deviceId);
       return;
     }
 
@@ -3611,73 +3738,66 @@ function setupCardActions() {
 
     // Power toggle
     if (e.target.closest('[data-action="power"]')) {
-      if (!MQTTClient.connected) {
-        console.warn(`[Index] Cannot toggle power - MQTT not connected (State: ${MQTTClient.connectionState})`);
-        Toast.error('Not connected. Reconnecting...');
+      if (card.dataset.controlBusy === 'true') return;
+      setDashboardCardControlBusy(card, true);
+      Haptic.selection();
+      try {
+        await confirmDashboardPower(deviceId);
+        renderCanonicalDashboardCard(deviceId);
+        Haptic.medium();
+      } catch (error) {
+        console.warn('[Index] Dashboard power change was not confirmed:', error);
+        renderCanonicalDashboardCard(deviceId);
+        Toast.error(error?.message || 'Device did not confirm the power change');
         Haptic.error();
-        MQTTClient.connect(); // Force reconnect attempt
-        return;
-      }
-
-      const currentState = MQTTClient.getDeviceState(deviceId);
-      const newState = !(currentState?.light ?? false);
-      MQTTClient.publishControl(deviceId, { light: newState });
-      Haptic.medium();
-
-      // Optimistic update with spring animation
-      const btn = card.querySelector('[data-action="power"]');
-      if (btn) {
-        btn.classList.toggle('active', newState);
-        btn.style.transition = 'transform 0.1s ease-in';
-        btn.style.transform = 'scale(0.82)';
-        setTimeout(() => {
-          btn.style.transition = 'transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)';
-          btn.style.transform = '';
-        }, 120);
+      } finally {
+        setDashboardCardControlBusy(card, false);
       }
       return;
     }
 
     // Mode buttons
     if (e.target.closest('[data-mode]')) {
-      if (!MQTTClient.connected) {
-        console.warn(`[Index] Cannot change mode - MQTT not connected (State: ${MQTTClient.connectionState})`);
-        Toast.error('Not connected. Reconnecting...');
-        Haptic.error();
-        MQTTClient.connect(); // Force reconnect attempt
-        return;
-      }
-
+      if (card.dataset.controlBusy === 'true') return;
       const btn = e.target.closest('[data-mode]');
       const mode = parseInt(btn.dataset.mode, 10);
-      MQTTClient.publishControl(deviceId, { mode, lastUpdated: Math.floor(Date.now() / 1000) });
+      setDashboardCardControlBusy(card, true);
       Haptic.selection();
-
-      // Optimistic update
-      card.querySelectorAll('[data-mode]').forEach(b => {
-        b.classList.toggle('active', parseInt(b.dataset.mode, 10) === mode);
-      });
+      try {
+        await confirmDashboardMode(deviceId, mode);
+        renderCanonicalDashboardCard(deviceId);
+        Haptic.medium();
+      } catch (error) {
+        console.warn('[Index] Dashboard mode change was not confirmed:', error);
+        renderCanonicalDashboardCard(deviceId);
+        Toast.error(error?.message || 'Device did not confirm the mode change');
+        Haptic.error();
+      } finally {
+        setDashboardCardControlBusy(card, false);
+      }
       return;
     }
 
     // Alarm toggle
     if (e.target.closest('[data-action="alarm"]')) {
-      if (!MQTTClient.connected) {
-        console.warn(`[Index] Cannot toggle alarm - MQTT not connected (State: ${MQTTClient.connectionState})`);
-        Toast.error('Not connected. Reconnecting...');
-        Haptic.error();
-        MQTTClient.connect(); // Force reconnect attempt
-        return;
-      }
-
+      if (card.dataset.controlBusy === 'true') return;
       const toggle = e.target.closest('[data-action="alarm"]');
       const enabled = !toggle.classList.contains('active');
+      setDashboardCardControlBusy(card, true);
       Haptic.light();
-
-      // Optimistic update
-      toggle.classList.toggle('active', enabled);
-      console.debug(`[Index] Setting alarm for ${deviceId}: ${enabled}`);
-      MQTTClient.publishConfig(deviceId, { alarmEnabled: enabled });
+      try {
+        await confirmDashboardAlarm(deviceId, enabled);
+        renderCanonicalDashboardCard(deviceId);
+        Toast.success(`Alarm ${enabled ? 'enabled' : 'disabled'}`);
+        Haptic.medium();
+      } catch (error) {
+        console.warn('[Index] Dashboard alarm change was not confirmed:', error);
+        renderCanonicalDashboardCard(deviceId);
+        Toast.error(error?.message || 'Device did not confirm the alarm change');
+        Haptic.error();
+      } finally {
+        setDashboardCardControlBusy(card, false);
+      }
       return;
     }
   });
@@ -3694,7 +3814,7 @@ function showAddDeviceModal() {
                 </p>
                 
                 <div class="modal-option-group">
-                    <button class="modal-option-btn accent" id="addLumibotBtn" style="display: none;">
+                    <button class="modal-option-btn accent" id="addLumibotBtn">
                         <span class="option-icon"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.9 1.2 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></span>
                         <div>
                             <div class="option-title">Zaylo Lumibot</div>
@@ -3946,12 +4066,6 @@ async function initMQTT() {
   if (mqttInitialized) return;
   mqttInitialized = true;
 
-  // Force correct path if it got messed up by the crash cycling
-  if (localStorage.getItem('zaylo-BrokerPath') === '') {
-    localStorage.setItem('zaylo-BrokerPath', '/mqtt');
-    console.log('[Index] 🔧 Fixed corrupted WebSocket path');
-  }
-
   // Clear previous listeners to prevent duplicates on hot-reload
   MQTTClient.clearCallbacks();
 
@@ -4086,19 +4200,29 @@ async function initMQTT() {
   // Multiple MQTT messages arriving in rapid succession are coalesced into a single frame
   const _pendingStateUpdates = new Map();
   let _stateUpdateRafId = null;
+  const _pendingDeviceCache = new Map();
+  let _deviceCacheTimer = null;
+  const flushDeviceCache = () => {
+    if (_deviceCacheTimer) clearTimeout(_deviceCacheTimer);
+    _deviceCacheTimer = null;
+    _pendingDeviceCache.forEach((state, id) => DeviceList.update(id, { state }));
+    _pendingDeviceCache.clear();
+  };
 
-  MQTTClient.on('onStateUpdate', (deviceId, state) => {
+  MQTTClient.on('onStateUpdate', (deviceId, state, meta = {}) => {
     // Queue the update (latest state wins per device)
-    _pendingStateUpdates.set(deviceId, state);
+    _pendingStateUpdates.set(deviceId, { state, meta });
 
     // Schedule a single RAF to flush all pending updates
     if (!_stateUpdateRafId) {
       _stateUpdateRafId = requestAnimationFrame(() => {
-        _pendingStateUpdates.forEach((pendingState, pendingId) => {
+        _pendingStateUpdates.forEach((pending, pendingId) => {
+          const pendingState = pending.state;
+          const pendingMeta = pending.meta;
           if (typeof BlindSync !== 'undefined' && typeof BlindSync.handleState === 'function') {
-            BlindSync.handleState(pendingId, pendingState);
+            BlindSync.handleState(pendingId, pendingState, pendingMeta);
           } else if (typeof BlindSchema !== 'undefined' && typeof BlindSchema.handleConfigAck === 'function') {
-            BlindSchema.handleConfigAck(pendingId, pendingState);
+            BlindSchema.handleConfigAck(pendingId, pendingState, pendingMeta);
           }
 
           const card = document.getElementById(`device-${pendingId}`);
@@ -4116,7 +4240,8 @@ async function initMQTT() {
             isSleeping: pendingState.isSleeping,
             config: pendingState.config
           };
-          DeviceList.update(pendingId, { state: stateToCache });
+          _pendingDeviceCache.set(pendingId, stateToCache);
+          if (!_deviceCacheTimer) _deviceCacheTimer = setTimeout(flushDeviceCache, 750);
         });
         updateBlindGroupControl();
         _pendingStateUpdates.clear();
@@ -4124,6 +4249,8 @@ async function initMQTT() {
       });
     }
   });
+
+  window.addEventListener('pagehide', flushDeviceCache, { once: true });
 
   // Start connection
   try {
@@ -4338,6 +4465,9 @@ async function redeemHomeInviteCode(code, user, options = {}) {
   try {
     const result = await HomeService.redeemShareCode(cleanCode, user.uid);
     if (result.success) {
+      const inviteUrl = new URL(window.location.href);
+      ['joinHome', 'shareCode', 'code'].forEach(key => inviteUrl.searchParams.delete(key));
+      history.replaceState(history.state, '', inviteUrl.toString());
       Toast.success(`Joined "${result.homeName}"!`);
       if (typeof close === 'function') close();
       await HomeService.setActiveHome(user.uid, result.homeId);
@@ -4364,11 +4494,6 @@ async function processHomeInviteFromUrl() {
   );
 
   if (!code) return;
-
-  url.searchParams.delete('joinHome');
-  url.searchParams.delete('shareCode');
-  url.searchParams.delete('code');
-  history.replaceState(history.state, '', url.toString());
 
   const user = Auth.getUser();
   if (!user) {
@@ -4719,16 +4844,27 @@ async function showHomeSettingsModal() {
 // Initialize
 // ============================================
 document.addEventListener('DOMContentLoaded', async () => {
+  // Authentication is the first hard barrier on this protected page. Do not
+  // read home/device state or initialize MQTT while Firebase is still deciding
+  // whether a session exists.
+  let authenticatedUser = null;
+  try {
+    authenticatedUser = await Auth.requireUser();
+  } catch (e) {
+    return; // Auth owns initialization-error reporting/redirect behavior.
+  }
+  if (!authenticatedUser) return;
+
+  DeviceRescue.init();
+
   // ============================================
   // CRITICAL: Resolve HomeService BEFORE any device operations
   // This prevents race conditions with localStorage scope + Firebase subscriptions
   // ============================================
   try {
-    await Auth.waitForAuthReady();
-    const user = Auth.getUser();
-    if (user && typeof HomeService !== 'undefined') {
+    if (typeof HomeService !== 'undefined') {
       await HomeService.init();
-      const homeId = await HomeService.getActiveHome(user.uid);
+      const homeId = await HomeService.getActiveHome(authenticatedUser.uid);
       // Scope localStorage to this home (prevents data bleed between homes)
       DeviceList.setHome(homeId);
       await processHomeInviteFromUrl();

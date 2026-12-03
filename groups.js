@@ -122,12 +122,15 @@
         try { return JSON.parse(localStorage.getItem(this.key()) || '[]') || []; } catch (e) { return []; }
       },
       saveAll(list) {
-        try { localStorage.setItem(this.key(), JSON.stringify(list)); } catch (e) {}
+        const before = this.all();
+        const next = Array.isArray(list) ? list : [];
+        try { localStorage.setItem(this.key(), JSON.stringify(next)); } catch (e) {}
         // Mirror every mutation to the home's Firestore doc (debounced). Scenes,
         // groups and automations were device-local only, so a second phone, a
         // reinstall or cleared browser data silently lost the whole control
         // center. onSpacesMutated no-ops while SpacesCloud is APPLYING cloud
         // data, so a pull can never echo straight back as a push.
+        if (typeof SpacesCloud !== 'undefined') SpacesCloud.markChanges(prefix, before, next);
         onSpacesMutated();
       },
       upsert(item) {
@@ -144,18 +147,140 @@
   const AutomationStore = makeStore('automations');
 
   // ── Spaces cloud sync (Firestore: homes/{homeId}/spaces/control-center) ──
-  // Last-write-wins on an updatedAt stamp; localStorage stays the live source
-  // of truth so the page works fully offline and a failed cloud write costs
-  // nothing. The doc lives in a member-writable subcollection (see
-  // firestore.rules /spaces — mirrors /devices).
+  // LocalStorage remains the offline source of truth, while cloud delivery is
+  // a durable per-record mutation queue. Firestore transactions merge those
+  // mutations into the latest server document and advance a server revision.
+  // Client clocks never decide which snapshot wins.
   const SpacesCloud = {
     _debounce: null,
+    _pushPromise: null,
     _applying: false,
-    stampKey() { return `zaylo-spaces-updatedAt-${homeSuffix()}`; },
-    localStamp() {
-      try { return parseInt(localStorage.getItem(this.stampKey()) || '0', 10) || 0; } catch (e) { return 0; }
+    _needsDeviceReconcile: false,
+    revisionKey() { return `zaylo-spaces-revision-${homeSuffix()}`; },
+    changesKey() { return `zaylo-spaces-pending-${homeSuffix()}`; },
+    legacyStampKey() { return `zaylo-spaces-updatedAt-${homeSuffix()}`; },
+    localRevision() {
+      try {
+        const revision = Number(localStorage.getItem(this.revisionKey()) || 0);
+        return Number.isSafeInteger(revision) && revision >= 0 ? revision : 0;
+      } catch (e) { return 0; }
     },
-    setLocalStamp(v) { try { localStorage.setItem(this.stampKey(), String(v)); } catch (e) {} },
+    setLocalRevision(value) {
+      const revision = Number(value);
+      if (!Number.isSafeInteger(revision) || revision < 0) return;
+      try { localStorage.setItem(this.revisionKey(), String(revision)); } catch (e) {}
+    },
+    _emptyChanges() {
+      return { seq: 0, scenes: {}, groups: {}, automations: {} };
+    },
+    pendingChanges() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(this.changesKey()) || 'null');
+        if (!parsed || typeof parsed !== 'object') return this._emptyChanges();
+        const changes = this._emptyChanges();
+        changes.seq = Number.isSafeInteger(Number(parsed.seq)) ? Number(parsed.seq) : 0;
+        ['scenes', 'groups', 'automations'].forEach(kind => {
+          if (parsed[kind] && typeof parsed[kind] === 'object' && !Array.isArray(parsed[kind])) {
+            changes[kind] = parsed[kind];
+          }
+        });
+        return changes;
+      } catch (e) { return this._emptyChanges(); }
+    },
+    _saveChanges(changes) {
+      try {
+        if (this._hasChanges(changes)) localStorage.setItem(this.changesKey(), JSON.stringify(changes));
+        else localStorage.removeItem(this.changesKey());
+        return true;
+      } catch (e) {
+        console.warn('[Spaces] Could not persist cloud mutation queue:', e && e.message);
+        return false;
+      }
+    },
+    _hasChanges(changes) {
+      return ['scenes', 'groups', 'automations'].some(kind =>
+        changes && changes[kind] && Object.keys(changes[kind]).length > 0
+      );
+    },
+    markChanges(kind, before, after) {
+      if (this._applying || !['scenes', 'groups', 'automations'].includes(kind)) return;
+      const oldMap = new Map((Array.isArray(before) ? before : []).filter(x => x && x.id).map(x => [String(x.id), x]));
+      const newMap = new Map((Array.isArray(after) ? after : []).filter(x => x && x.id).map(x => [String(x.id), x]));
+      const changes = this.pendingChanges();
+      const ids = new Set([...oldMap.keys(), ...newMap.keys()]);
+      ids.forEach(id => {
+        const previous = oldMap.get(id);
+        const next = newMap.get(id);
+        if (JSON.stringify(previous) === JSON.stringify(next)) return;
+        changes.seq += 1;
+        changes[kind][id] = { op: next ? 'upsert' : 'delete', seq: changes.seq };
+      });
+      this._saveChanges(changes);
+    },
+    _snapshot() {
+      return JSON.parse(JSON.stringify({
+        scenes: SceneStore.all(),
+        groups: GroupStore.all(),
+        automations: AutomationStore.all()
+      }));
+    },
+    _normalizeRemote(data) {
+      const value = data && typeof data === 'object' ? data : {};
+      return {
+        scenes: Array.isArray(value.scenes) ? value.scenes : [],
+        groups: Array.isArray(value.groups) ? value.groups : [],
+        automations: Array.isArray(value.automations) ? value.automations : []
+      };
+    },
+    _applyChanges(remote, local, changes) {
+      const merged = {};
+      ['scenes', 'groups', 'automations'].forEach(kind => {
+        const map = new Map((remote[kind] || []).filter(x => x && x.id).map(x => [String(x.id), x]));
+        const localMap = new Map((local[kind] || []).filter(x => x && x.id).map(x => [String(x.id), x]));
+        Object.entries((changes && changes[kind]) || {}).forEach(([id, change]) => {
+          if (change && change.op === 'delete') map.delete(id);
+          else if (localMap.has(id)) map.set(id, localMap.get(id));
+        });
+        merged[kind] = Array.from(map.values());
+      });
+      return JSON.parse(JSON.stringify(merged));
+    },
+    _ackChanges(sentChanges) {
+      const current = this.pendingChanges();
+      ['scenes', 'groups', 'automations'].forEach(kind => {
+        Object.entries((sentChanges && sentChanges[kind]) || {}).forEach(([id, sent]) => {
+          const queued = current[kind][id];
+          if (queued && sent && Number(queued.seq) === Number(sent.seq)) delete current[kind][id];
+        });
+      });
+      this._saveChanges(current);
+      return current;
+    },
+    _applyCloud(snapshot, revision) {
+      this._applying = true;
+      try {
+        SceneStore.saveAll(snapshot.scenes || []);
+        GroupStore.saveAll(snapshot.groups || []);
+        AutomationStore.saveAll(snapshot.automations || []);
+        this.setLocalRevision(revision);
+      } finally {
+        this._applying = false;
+      }
+    },
+    _markAllLocalDirty() {
+      const empty = { scenes: [], groups: [], automations: [] };
+      const local = this._snapshot();
+      ['scenes', 'groups', 'automations'].forEach(kind => this.markChanges(kind, empty[kind], local[kind]));
+    },
+    _migrateLegacyQueue() {
+      try {
+        const legacy = localStorage.getItem(this.legacyStampKey());
+        if (legacy !== null && !localStorage.getItem(this.revisionKey()) && !this._hasChanges(this.pendingChanges())) {
+          this._markAllLocalDirty();
+        }
+        if (legacy !== null) localStorage.removeItem(this.legacyStampKey());
+      } catch (e) {}
+    },
     _ready() {
       if (typeof firebase === 'undefined' || !firebase.firestore) return false;
       if (typeof Auth === 'undefined' || !Auth.getUser || !Auth.getUser()) return false;
@@ -166,66 +291,111 @@
       return firebase.firestore().collection('homes').doc(homeSuffix())
         .collection('spaces').doc('control-center');
     },
-    schedule() {
+    schedule(delayMs = 2500) {
       clearTimeout(this._debounce);
-      this._debounce = setTimeout(() => this.push(), 2500);
+      this._debounce = setTimeout(() => this.push(), delayMs);
     },
     async push() {
-      if (!this._ready()) return;
+      if (this._pushPromise) return this._pushPromise;
+      this._pushPromise = this._pushTransactional().finally(() => {
+        this._pushPromise = null;
+        if (this._ready() && this._hasChanges(this.pendingChanges())) this.schedule(15000);
+      });
+      return this._pushPromise;
+    },
+    async _pushTransactional() {
+      if (!this._ready()) return { saved: false, reason: 'unavailable' };
+      const sentChanges = this.pendingChanges();
+      if (!this._hasChanges(sentChanges)) {
+        return { saved: true, revision: this.localRevision(), noop: true };
+      }
+      const localAtStart = this._snapshot();
       try {
-        const stamp = this.localStamp() || Date.now();
-        // JSON round-trip strips any undefined values (Firestore rejects them).
-        const payload = JSON.parse(JSON.stringify({
-          scenes: SceneStore.all(),
-          groups: GroupStore.all(),
-          automations: AutomationStore.all(),
-          updatedAt: stamp
-        }));
-        await this._docRef().set(payload);
+        const db = firebase.firestore();
+        const fieldValue = firebase.firestore.FieldValue;
+        if (!db || typeof db.runTransaction !== 'function' ||
+            !fieldValue || typeof fieldValue.serverTimestamp !== 'function') {
+          throw new Error('Firestore transactions/server timestamps are unavailable');
+        }
+        const ref = this._docRef();
+        const committed = await db.runTransaction(async transaction => {
+          const snapshot = await transaction.get(ref);
+          const remoteData = snapshot.exists ? (snapshot.data() || {}) : {};
+          const remote = this._normalizeRemote(remoteData);
+          const rawRevision = Number(remoteData.revision);
+          const remoteRevision = Number.isSafeInteger(rawRevision) && rawRevision >= 0 ? rawRevision : 0;
+          if (remoteRevision >= Number.MAX_SAFE_INTEGER) {
+            throw new Error('Spaces revision limit reached');
+          }
+          const revision = remoteRevision + 1;
+          const merged = this._applyChanges(remote, localAtStart, sentChanges);
+          transaction.set(ref, {
+            ...merged,
+            schemaVersion: 2,
+            revision,
+            updatedAt: fieldValue.serverTimestamp()
+          });
+          return { ...merged, revision };
+        });
+
+        // Only acknowledge records that did not change again while the
+        // transaction was in flight. Keep newer local edits overlaid and queued.
+        const remaining = this._ackChanges(sentChanges);
+        const currentLocal = this._snapshot();
+        const localView = this._applyChanges(committed, currentLocal, remaining);
+        this._applyCloud(localView, committed.revision);
+        this._needsDeviceReconcile = true;
+        return { saved: true, revision: committed.revision };
       } catch (e) {
         // Rules not deployed yet / offline — local remains authoritative.
         console.warn('[Spaces] Cloud sync push failed (kept locally):', e && e.message);
+        return { saved: false, error: e };
       }
     },
     async pull() {
-      if (!this._ready()) return;
+      this._migrateLegacyQueue();
+      if (!this._ready()) return { reachable: false, exists: false };
       try {
         const snap = await this._docRef().get();
-        const localStamp = this.localStamp();
         if (!snap.exists) {
           // Nothing in the cloud yet — publish whatever exists locally.
-          if (localStamp > 0 || SceneStore.all().length || GroupStore.all().length || AutomationStore.all().length) {
-            this.schedule();
+          this.setLocalRevision(0);
+          if (!this._hasChanges(this.pendingChanges()) &&
+              (SceneStore.all().length || GroupStore.all().length || AutomationStore.all().length)) {
+            this._markAllLocalDirty();
           }
-          return;
+          if (this._hasChanges(this.pendingChanges())) this.schedule();
+          return { reachable: true, exists: false };
         }
         const data = snap.data() || {};
-        const cloudStamp = Number(data.updatedAt) || 0;
-        if (cloudStamp > localStamp) {
-          // Cloud is newer (edited on another phone) — adopt it wholesale.
-          this._applying = true;
-          try {
-            if (Array.isArray(data.scenes)) SceneStore.saveAll(data.scenes);
-            if (Array.isArray(data.groups)) GroupStore.saveAll(data.groups);
-            if (Array.isArray(data.automations)) AutomationStore.saveAll(data.automations);
-            this.setLocalStamp(cloudStamp);
-          } finally {
-            this._applying = false;
-          }
-          console.info('[Spaces] Adopted newer cloud control-center data');
-        } else if (localStamp > cloudStamp) {
+        const rawRevision = Number(data.revision);
+        const revision = Number.isSafeInteger(rawRevision) && rawRevision >= 0 ? rawRevision : 0;
+        const remote = this._normalizeRemote(data);
+        const localBefore = this._snapshot();
+        const pending = this.pendingChanges();
+        const localView = this._hasChanges(pending)
+          ? this._applyChanges(remote, localBefore, pending)
+          : remote;
+        this._applyCloud(localView, revision);
+        if (JSON.stringify(remote) !== JSON.stringify(localBefore)) {
+          // Remote changes were merged; firmware config may need reconciliation.
+          console.info('[Spaces] Adopted server-revisioned control-center data');
+          this._needsDeviceReconcile = true;
+        }
+        if (this._hasChanges(pending)) {
           this.schedule(); // local edits made offline — deliver them
         }
+        return { reachable: true, exists: true, revision };
       } catch (e) {
         console.warn('[Spaces] Cloud sync pull failed (using local):', e && e.message);
+        return { reachable: false, exists: false, error: e };
       }
     }
   };
 
   function onSpacesMutated() {
     if (SpacesCloud._applying) return;
-    SpacesCloud.setLocalStamp(Date.now());
-    SpacesCloud.schedule();
+    if (SpacesCloud._hasChanges(SpacesCloud.pendingChanges())) SpacesCloud.schedule();
   }
 
   // ── Device helpers ───────────────────────────────────────────
@@ -515,7 +685,7 @@
       const item = p[id];
       if (!item) return;
       if (connected() && typeof MQTTClient.publishConfig === 'function') {
-        MQTTClient.publishConfig(id, item.payload);
+        MQTTClient.publishConfig(id, item.payload, { queue: false, localFallback: false });
         item.attempts = (item.attempts || 0) + 1;
         this.save(p);
       }
@@ -528,11 +698,12 @@
       const p = this.pending();
       Object.keys(p).forEach(id => this._attempt(id));
     },
-    handleState(id, state) {
+    handleState(id, state, meta) {
+      if (!meta || meta.source !== 'mqtt' || meta.messageType !== 'state' || meta.retained === true) return;
       if (typeof BlindSync !== 'undefined' && typeof BlindSync.handleState === 'function') {
-        BlindSync.handleState(id, state);
+        BlindSync.handleState(id, state, meta);
       } else if (typeof BlindConfigSync !== 'undefined' && typeof BlindConfigSync.handleState === 'function') {
-        BlindConfigSync.handleState(id, state);
+        BlindConfigSync.handleState(id, state, meta);
       }
       if (!state) return;
       const p = this.pending();
@@ -546,9 +717,6 @@
         } else if (connected() && (item.attempts || 0) < 10) {
           this._attempt(id);                                // alive but stale (was offline when pushed) → resend
         }
-      } else if ((item.attempts || 0) >= 8 && (state.position !== undefined || state.blindPosition !== undefined)) {
-        // Older firmware that doesn't echo cfgRev — a full state proves delivery.
-        delete p[id]; this.save(p);
       }
     }
   };
@@ -566,6 +734,29 @@
       if (g) return (g.deviceIds || []).filter(id => blindIds().includes(id));
     }
     return (a.deviceIds || []).filter(id => blindIds().includes(id));
+  }
+
+  function normalizeAutomationConflicts() {
+    const automations = AutomationStore.all();
+    const claimed = new Map();
+    let changed = false;
+    automations.forEach(automation => {
+      if (!automation.enabled) return;
+      const key = automation.type;
+      const ids = automationDeviceIds(automation);
+      const used = claimed.get(key) || new Set();
+      if (ids.some(id => used.has(id))) {
+        automation.enabled = false;
+        changed = true;
+        return;
+      }
+      ids.forEach(id => used.add(id));
+      claimed.set(key, used);
+    });
+    if (changed) {
+      AutomationStore.saveAll(automations);
+      toast('info', 'Conflicting duplicate automations were disabled');
+    }
   }
 
   // Recompute each device's managed rules from ALL automations and push.
@@ -762,6 +953,15 @@
     if (!grid) return;
     const scenes = SceneStore.all();
     if (cnt) cnt.textContent = scenes.length ? `· ${scenes.length}` : '';
+    if (!scenes.length) {
+      grid.innerHTML = `<div class="gp-empty gp-empty-wide">
+        <div class="gp-empty-ico">${svgIcon('sparkles', 30)}</div>
+        <h3>No scenes yet</h3>
+        <p>Create a scene for one-tap positions across your blinds.</p>
+        <button class="gp-empty-action" id="sceneAddCard" type="button">${svgIcon('plus', 16)} New Scene</button>
+      </div>`;
+      return;
+    }
     let html = scenes.map((s, i) => {
       const pal = scenePalette(s.icon);
       const n = sceneDeviceIds(s).length;
@@ -1308,6 +1508,15 @@
         if ((type === 'morning' || type === 'night') && !cfg.days.some(Boolean)) { toast('error', 'Pick at least one day'); return; }
         const rec = existing || { id: uid('auto'), enabled: true };
         const prevIds = existing ? automationDeviceIds(existing) : [];
+        const prevType = existing ? existing.type : type;
+        const conflict = AutomationStore.all().find(other =>
+          other.id !== rec.id && other.type === type &&
+          automationDeviceIds(other).some(id => ids.includes(id))
+        );
+        if (conflict) {
+          toast('error', `"${conflict.name}" already controls this automation type on one or more selected blinds`);
+          return;
+        }
         rec.type = type; rec.name = nm; rec.cfg = cfg;
         rec.groupId = groupId || null;   // null = targets the explicit deviceIds below
         rec.deviceIds = ids;             // resolved snapshot (fallback if a targeted group is later deleted)
@@ -1315,7 +1524,7 @@
         AutomationStore.upsert(rec);
         // Push to the union of old + new devices so removed ones get the rule cleared.
         // Assert this type so devices dropped from the automation get rules[type]=false.
-        pushAutomationsToDevices(Array.from(new Set(prevIds.concat(ids))), [rec.type]);
+        pushAutomationsToDevices(Array.from(new Set(prevIds.concat(ids))), Array.from(new Set([prevType, rec.type])));
         haptic('success');
         toast('success', existing ? 'Automation saved' : `"${nm}" added to ${ids.length} blind${ids.length !== 1 ? 's' : ''}`);
         Sheet.close(); renderAutomations();
@@ -1380,7 +1589,7 @@
         AutomationStore.remove(id);
         // Assert the deleted type so its firmware rule is turned OFF on those blinds
         // (it's no longer in the store, so it wouldn't be emitted otherwise).
-        if (a) pushAutomationsToDevices(a.deviceIds || [], [a.type]);
+        if (a) pushAutomationsToDevices(automationDeviceIds(a), [a.type]);
         renderAutomations();
       }
       haptic('medium'); toast('success', `${labels[kind][0].toUpperCase() + labels[kind].slice(1)} deleted`);
@@ -1464,8 +1673,20 @@
       if (!tg) return;
       const a = AutomationStore.all().find(x => x.id === tg.dataset.autoToggle);
       if (a) {
+        if (tg.checked) {
+          const ids = automationDeviceIds(a);
+          const conflict = AutomationStore.all().find(other =>
+            other.id !== a.id && other.enabled && other.type === a.type &&
+            automationDeviceIds(other).some(id => ids.includes(id))
+          );
+          if (conflict) {
+            tg.checked = false;
+            toast('error', `Disable "${conflict.name}" first; the firmware supports one rule of this type per blind`);
+            return;
+          }
+        }
         a.enabled = tg.checked; AutomationStore.upsert(a);
-        pushAutomationsToDevices(a.deviceIds || [], [a.type]);
+        pushAutomationsToDevices(automationDeviceIds(a), [a.type]);
         haptic('selection'); toast(a.enabled ? 'success' : 'info', `${a.name} ${a.enabled ? 'on' : 'off'}`);
         renderAutomations();
       }
@@ -1498,6 +1719,10 @@
       if (typeof BlindSync !== 'undefined' && typeof BlindSync.init === 'function') {
         BlindSync.init({ deviceIds: ids });
       }
+      if (SpacesCloud._needsDeviceReconcile) {
+        SpacesCloud._needsDeviceReconcile = false;
+        pushAutomationsToDevices(ids, AUTO_ORDER);
+      }
       // light sequential subscribe to avoid packet floods
       (function sub(i) {
         if (!MQTTClient.connected || i >= ids.length) { setTimeout(() => ConfigPush.flush(), 600); return; }
@@ -1511,8 +1736,8 @@
       renderHero();
     });
     MQTTClient.on('onDisconnect', () => renderConn());
-    MQTTClient.on('onStateUpdate', (id, state) => {
-      ConfigPush.handleState(id, state);
+    MQTTClient.on('onStateUpdate', (id, state, meta) => {
+      ConfigPush.handleState(id, state, meta);
       scheduleRender();
     });
     try { await MQTTClient.connect(); } catch (e) { renderConn(); }
@@ -1522,33 +1747,37 @@
   //  BOOTSTRAP
   // ════════════════════════════════════════════════════════════
   document.addEventListener('DOMContentLoaded', async () => {
-    if (typeof Theme !== 'undefined') Theme.init();
+    // Spaces is protected: no scoped storage, Firestore pull, or MQTT startup
+    // is allowed until the first auth-state callback confirms a real user.
+    let authenticatedUser = null;
+    try {
+      authenticatedUser = await Auth.requireUser();
+    } catch (e) {
+      return;
+    }
+    if (!authenticatedUser) return;
 
-    // Self-heal a corrupted/empty broker WebSocket path — mqtt.js's `?? '/mqtt'`
-    // only catches null/undefined, not '' — so opening this page directly (PWA
-    // shortcut / bookmark) without going through index.html still connects.
-    try { if (localStorage.getItem('zaylo-BrokerPath') === '') localStorage.setItem('zaylo-BrokerPath', '/mqtt'); } catch (e) {}
+    if (typeof Theme !== 'undefined') Theme.init();
 
     // Resolve home for scoped storage (mirrors blind-device.js)
     try {
-      if (typeof HomeService !== 'undefined' && typeof Auth !== 'undefined') {
-        let tries = 0;
-        while (!Auth.getUser() && tries < 10) { await new Promise(r => setTimeout(r, 300)); tries++; }
-        const user = Auth.getUser();
-        if (user) {
-          await HomeService.init();
-          const homeId = await HomeService.getActiveHome(user.uid);
-          if (homeId) { window.activeHomeId = homeId; if (typeof DeviceList !== 'undefined' && DeviceList.setHome) DeviceList.setHome(homeId); }
-        }
+      if (typeof HomeService !== 'undefined') {
+        await HomeService.init();
+        const homeId = await HomeService.getActiveHome(authenticatedUser.uid);
+        if (homeId) { window.activeHomeId = homeId; if (typeof DeviceList !== 'undefined' && DeviceList.setHome) DeviceList.setHome(homeId); }
       }
     } catch (e) { /* offline / not signed in — fall back to cached scope */ }
 
     // Adopt any newer cloud control-center data BEFORE seeding, so a fresh
     // install on a second phone gets the home's real Scenes/Groups/Automations
     // instead of the default seeds.
-    try { await SpacesCloud.pull(); } catch (e) { /* local stays authoritative */ }
+    let cloudResult = { reachable: false, exists: false };
+    try { cloudResult = await SpacesCloud.pull(); } catch (e) { /* local stays authoritative */ }
+    normalizeAutomationConflicts();
 
-    seedDefaultScenesOnce();
+    // Never seed/stamp defaults after an unavailable cloud read: that could
+    // later overwrite a real home created on another client.
+    if (cloudResult.reachable && !cloudResult.exists) seedDefaultScenesOnce();
     Master.init();
     initTabs();
     wireStaticEvents();
@@ -1559,5 +1788,9 @@
     // periodic light refresh for live position/online updates
     setInterval(() => { renderHero(); }, 8000);
   });
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { SpacesCloud, SceneStore, GroupStore, AutomationStore };
+  }
 
 })();

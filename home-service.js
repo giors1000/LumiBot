@@ -30,7 +30,16 @@ const HomeService = {
         if (this._initialized) return;
         if (this._initPromise) return this._initPromise;
         this._initPromise = this._doInit();
-        await this._initPromise;
+        try {
+            await this._initPromise;
+        } catch (error) {
+            this._initPromise = null;
+            throw error;
+        }
+        if (!this._initialized) {
+            this._initPromise = null;
+            throw new Error('Home service initialization did not complete');
+        }
     },
 
     async _doInit() {
@@ -41,8 +50,7 @@ const HomeService = {
             }
 
             if (typeof firebase === 'undefined' || typeof firebase.firestore !== 'function') {
-                console.error('[HomeService] Firebase Firestore compat SDK not loaded.');
-                return;
+                throw new Error('Firebase Firestore compat SDK is not loaded');
             }
 
             this.db = firebase.firestore();
@@ -51,6 +59,35 @@ const HomeService = {
         } catch (error) {
             console.error('[HomeService] Init error:', error);
             throw error;
+        }
+    },
+
+    /**
+     * Commit an arbitrary number of idempotent Firestore mutations without
+     * exceeding the 500-operation batch limit. A conservative limit leaves
+     * capacity for future bookkeeping fields.
+     */
+    async _commitMutationsInChunks(mutations, chunkSize = 400) {
+        if (!Array.isArray(mutations) || mutations.length === 0) return;
+        chunkSize = Math.max(1, Math.min(400, Math.trunc(Number(chunkSize)) || 400));
+
+        for (let offset = 0; offset < mutations.length; offset += chunkSize) {
+            const batch = this.db.batch();
+            const chunk = mutations.slice(offset, offset + chunkSize);
+
+            for (const mutation of chunk) {
+                if (mutation.type === 'delete') {
+                    batch.delete(mutation.ref);
+                } else if (mutation.type === 'set') {
+                    batch.set(mutation.ref, mutation.data, mutation.options || {});
+                } else if (mutation.type === 'update') {
+                    batch.update(mutation.ref, mutation.data);
+                } else {
+                    throw new Error(`Unsupported Firestore mutation: ${mutation.type}`);
+                }
+            }
+
+            await batch.commit();
         }
     },
 
@@ -118,19 +155,21 @@ const HomeService = {
                 return false;
             }
 
-            const batch = this.db.batch();
-            batch.update(homeRef, { name: newName });
+            // Update the authoritative name first. The denormalized member
+            // indexes are idempotent and can be retried if a later chunk fails.
+            await homeRef.update({ name: newName });
 
             // Update denormalized name for ALL members
             const membersSnap = await homeRef.collection('members').get();
+            const mutations = [];
             membersSnap.forEach(memberDoc => {
                 const memberUserId = memberDoc.id;
                 const userHomeRef = this.db.collection('users').doc(memberUserId)
                     .collection('homes').doc(homeId);
-                batch.update(userHomeRef, { name: newName });
+                mutations.push({ type: 'update', ref: userHomeRef, data: { name: newName } });
             });
 
-            await batch.commit();
+            await this._commitMutationsInChunks(mutations);
             return true;
         } catch (error) {
             console.error('[HomeService] Rename error:', error);
@@ -401,8 +440,10 @@ const HomeService = {
 
     /**
      * Delete a home entirely (owner only).
-     * Removes all member references and the home document.
-     * Does NOT delete devices sub-collection (Firestore limitation without Cloud Functions).
+     *
+     * Child/index deletion is chunked and idempotent. The authoritative home
+     * document is deliberately deleted last, so an interrupted client can
+     * retry without orphaning an undeletable subtree.
      */
     async deleteHome(homeId, requesterId) {
         if (!this._initialized) await this.init();
@@ -410,34 +451,45 @@ const HomeService = {
         try {
             const homeRef = this.db.collection('homes').doc(homeId);
             const homeDoc = await homeRef.get();
-            if (!homeDoc.exists || homeDoc.data().ownerId !== requesterId) {
+            if (!homeDoc.exists) return true; // Idempotent replay after success.
+            if (homeDoc.data().ownerId !== requesterId) {
                 console.error('[HomeService] Only the owner can delete a home');
                 return false;
             }
 
-            // Get all members to clean up their user-side references
-            const membersSnap = await homeRef.collection('members').get();
-            const batch = this.db.batch();
+            const [membersSnap, devicesSnap, spacesSnap, shareCodesSnap] = await Promise.all([
+                homeRef.collection('members').get(),
+                homeRef.collection('devices').get(),
+                homeRef.collection('spaces').get(),
+                this.db.collection('shareCodes').where('homeId', '==', homeId).get()
+            ]);
 
+            const mutations = [];
             membersSnap.forEach(memberDoc => {
                 const memberUserId = memberDoc.id;
-                // Remove home from member's homes list
-                batch.delete(this.db.collection('users').doc(memberUserId)
-                    .collection('homes').doc(homeId));
-                // Remove member doc
-                batch.delete(memberDoc.ref);
+                mutations.push({
+                    type: 'delete',
+                    ref: this.db.collection('users').doc(memberUserId)
+                        .collection('homes').doc(homeId)
+                });
+                mutations.push({ type: 'delete', ref: memberDoc.ref });
             });
 
-            // Delete all devices in this home
-            const devicesSnap = await homeRef.collection('devices').get();
             devicesSnap.forEach(deviceDoc => {
-                batch.delete(deviceDoc.ref);
+                mutations.push({ type: 'delete', ref: deviceDoc.ref });
+            });
+            spacesSnap.forEach(spaceDoc => {
+                mutations.push({ type: 'delete', ref: spaceDoc.ref });
+            });
+            shareCodesSnap.forEach(codeDoc => {
+                mutations.push({ type: 'delete', ref: codeDoc.ref });
             });
 
-            // Delete the home document itself
-            batch.delete(homeRef);
+            await this._commitMutationsInChunks(mutations);
 
-            await batch.commit();
+            // The root goes last. If any child chunk fails, the root remains
+            // and the same operation can safely continue on the next attempt.
+            await homeRef.delete();
 
             // Clear cache if this was active home
             if (this._activeHomeId === homeId) {
@@ -633,12 +685,33 @@ const HomeService = {
             // 1. Read ALL legacy devices
             const legacyCol = this.db.collection('users').doc(userId).collection('devices');
             const legacySnap = await legacyCol.get();
+            const userRef = this.db.collection('users').doc(userId);
+            const userDoc = await userRef.get();
+            let migrationHomeId = userDoc.exists
+                ? String(userDoc.data().legacyMigrationHomeId || '')
+                : '';
+
+            if (migrationHomeId) {
+                const candidate = await this.db.collection('homes').doc(migrationHomeId).get();
+                if (!candidate.exists || candidate.data().ownerId !== userId) {
+                    migrationHomeId = '';
+                    await userRef.set({
+                        legacyMigrationHomeId: firebase.firestore.FieldValue.delete()
+                    }, { merge: true });
+                }
+            }
 
             if (legacySnap.empty) {
+                if (migrationHomeId) {
+                    await userRef.set({
+                        activeHomeId: migrationHomeId,
+                        legacyMigrationHomeId: firebase.firestore.FieldValue.delete()
+                    }, { merge: true });
+                    return migrationHomeId;
+                }
                 console.info('[HomeService] No legacy devices found, creating empty home');
                 const homeId = await this.createHome(userId, 'My Home');
-                await this.db.collection('users').doc(userId)
-                    .set({ activeHomeId: homeId }, { merge: true });
+                await userRef.set({ activeHomeId: homeId }, { merge: true });
                 return homeId;
             }
 
@@ -652,17 +725,21 @@ const HomeService = {
             // 2. Create home + member + user index SEQUENTIALLY
             //    (Firestore rules evaluate each write independently,
             //     so the home must exist before we can add members or devices)
-            const homeRef = this.db.collection('homes').doc();
+            const homeRef = migrationHomeId
+                ? this.db.collection('homes').doc(migrationHomeId)
+                : this.db.collection('homes').doc();
             const homeId = homeRef.id;
             const now = Date.now();
             const displayName = this._getUserDisplayName();
 
             // Step 2a: Create home document
-            await homeRef.set({
+            const migrationHomeData = {
                 name: 'My Home',
-                ownerId: userId,
-                createdAt: now
-            });
+                ownerId: userId
+            };
+            if (!migrationHomeId) migrationHomeData.createdAt = now;
+            await homeRef.set(migrationHomeData, { merge: true });
+            await userRef.set({ legacyMigrationHomeId: homeId }, { merge: true });
 
             // Step 2b: Add owner as member
             await homeRef.collection('members').doc(userId).set({
@@ -679,37 +756,40 @@ const HomeService = {
                 });
 
             // Step 2d: Set activeHomeId
-            await this.db.collection('users').doc(userId)
-                .set({ activeHomeId: homeId }, { merge: true });
+            await userRef.set({ activeHomeId: homeId }, { merge: true });
 
-            // 3. Now batch-copy all devices (home + member exist, rules will pass)
-            const deviceBatch = this.db.batch();
-            let batchCount = 0;
+            // 3. Copy devices in bounded, independently retryable batches.
+            const deviceMutations = [];
 
             devices.forEach(device => {
                 const cleanId = device.docId.toUpperCase().replace(/[^A-F0-9]/g, '');
                 if (!cleanId || cleanId.length < 4) return; // Skip corrupted
                 const newDeviceRef = homeRef.collection('devices').doc(cleanId);
                 const { docId, ...deviceData } = device; // strip the docId helper field
-                deviceBatch.set(newDeviceRef, { ...deviceData, id: cleanId });
-                batchCount++;
+                deviceMutations.push({
+                    type: 'set',
+                    ref: newDeviceRef,
+                    data: { ...deviceData, id: cleanId },
+                    options: { merge: true }
+                });
             });
 
-            if (batchCount > 0) {
-                await deviceBatch.commit();
-            }
+            await this._commitMutationsInChunks(deviceMutations);
 
-            console.info(`[HomeService] ✅ Migration committed. Home: ${homeId}, Devices: ${batchCount}`);
+            console.info(`[HomeService] Migration committed. Home: ${homeId}, Devices: ${deviceMutations.length}`);
 
             // 4. Clean up old device docs (non-atomic, data is already safely copied)
-            const deleteBatch = this.db.batch();
+            const deleteMutations = [];
             legacySnap.forEach(doc => {
-                deleteBatch.delete(doc.ref);
+                deleteMutations.push({ type: 'delete', ref: doc.ref });
             });
 
             try {
-                await deleteBatch.commit();
+                await this._commitMutationsInChunks(deleteMutations);
                 console.info('[HomeService] ✅ Legacy device records cleaned up');
+                await userRef.set({
+                    legacyMigrationHomeId: firebase.firestore.FieldValue.delete()
+                }, { merge: true });
             } catch (cleanupError) {
                 // Non-fatal — devices are already in the new home
                 console.warn('[HomeService] ⚠ Legacy cleanup failed (non-fatal):', cleanupError);

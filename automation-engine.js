@@ -27,6 +27,8 @@ const AutomationEngine = (function () {
 
     let _intervalId = null;
     const CHECK_INTERVAL_MS = 60000; // Evaluate every 60 seconds
+    const WEATHER_TTL_MS = 60 * 60 * 1000;
+    let _weatherFetchPromise = null;
 
     // ── Helpers ──────────────────────────────────────────────────
 
@@ -104,7 +106,7 @@ const AutomationEngine = (function () {
     function fetchWeather() {
         // Only refresh every 60 minutes
         const now = Date.now();
-        if (now - _weatherData.lastFetch < 60 * 60 * 1000 && _weatherData.sunrise && _weatherData.sunset) {
+        if (now - Number(_weatherData.lastFetch || 0) < WEATHER_TTL_MS && _weatherData.sunrise && _weatherData.sunset) {
             return;
         }
 
@@ -120,7 +122,9 @@ const AutomationEngine = (function () {
                         var id = (d.id || '').toUpperCase();
                         if (!id) continue;
                         var state = StateStore.get(id);
-                        if (state && state.sunriseTime && state.sunsetTime) {
+                        if (state && state.sunriseTime && state.sunsetTime &&
+                            state._cacheIncomplete === false &&
+                            now - Number(state._lastLiveStateAt || 0) < 5 * 60 * 1000) {
                             _weatherData.sunrise = state.sunriseTime;
                             _weatherData.sunset = state.sunsetTime;
                             _weatherData.lastFetch = now;
@@ -142,9 +146,9 @@ const AutomationEngine = (function () {
             const cachedStr = localStorage.getItem('zaylo-weather');
             if (cachedStr) {
                 const cached = JSON.parse(cachedStr);
-                if (cached.sunrise && cached.sunset) {
+                if (cached.sunrise && cached.sunset &&
+                    now - Number(cached.lastFetch || 0) < WEATHER_TTL_MS) {
                     _weatherData = cached;
-                    _weatherData.lastFetch = now;
                     console.info('[Automation] Using cached weather data.');
                     return;
                 }
@@ -194,7 +198,8 @@ const AutomationEngine = (function () {
             return;
         }
 
-        fetch(url)
+        if (_weatherFetchPromise) return _weatherFetchPromise;
+        _weatherFetchPromise = fetch(url)
             .then(response => {
                 if (!response.ok) throw new Error('Weather API returned ' + response.status);
                 return response.json();
@@ -210,7 +215,9 @@ const AutomationEngine = (function () {
             })
             .catch(err => {
                 console.warn('[Automation] Failed to fetch weather data from API:', err);
-            });
+            })
+            .finally(() => { _weatherFetchPromise = null; });
+        return _weatherFetchPromise;
     }
 
     // ── Public API ──────────────────────────────────────────────
