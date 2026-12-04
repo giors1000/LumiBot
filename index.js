@@ -457,6 +457,121 @@ const WidgetLayout = {
   }
 };
 
+// Home at a glance: lights on, blinds position, anything offline. Derived
+// from the rendered cards (the same state the user sees), refreshed on the
+// next frame after any card change. Tapping a chip scrolls to those devices.
+const HomeSummary = {
+  _queued: false,
+  _icons: {
+    light: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.9 1.2 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>',
+    blind: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h18"/><path d="M20 7H8"/><path d="M20 11H8"/><path d="M10 19h10"/><path d="M8 15h12"/><path d="M4 3v14"/><circle cx="4" cy="19" r="2"/></svg>',
+    offline: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2.01-1.48"/><path d="M2 8.82a15 15 0 0 1 4.17-2.65"/><path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/><path d="m2 2 20 20"/></svg>'
+  },
+
+  init() {
+    const list = document.getElementById('deviceList');
+    const host = document.getElementById('homeSummary');
+    if (!list || !host) return;
+    host.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-summary]');
+      if (!chip) return;
+      const target = this._firstCard(chip.dataset.summary);
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      target.classList.remove('z-spotlight');
+      void target.offsetWidth;
+      target.classList.add('z-spotlight');
+      setTimeout(() => target.classList.remove('z-spotlight'), 1400);
+      if (typeof Haptic !== 'undefined') Haptic.light();
+    });
+    new MutationObserver(() => this.schedule()).observe(list, {
+      childList: true, subtree: true, attributes: true, attributeFilter: ['class'], characterData: true
+    });
+    this.schedule();
+  },
+
+  schedule() {
+    if (this._queued) return;
+    this._queued = true;
+    requestAnimationFrame(() => { this._queued = false; this.render(); });
+  },
+
+  _cards() {
+    return [...document.querySelectorAll('#deviceList .device-card[data-device-id]')];
+  },
+
+  _isOffline(card) {
+    const dot = card.querySelector('.device-icon > .status-dot');
+    return !!dot && !dot.classList.contains('online') && !dot.classList.contains('connecting');
+  },
+
+  _isLightOn(card) {
+    return card.querySelector('.power-btn.active') !== null ||
+      (card.classList.contains('compact-active') && !card.classList.contains('blind-card'));
+  },
+
+  _blindPosition(card) {
+    const badge = card.querySelector('.blind-position-badge');
+    const text = badge ? badge.textContent.trim().toLowerCase() : '';
+    const pct = text.match(/(\d{1,3})\s*%/);
+    if (pct) return Math.max(0, Math.min(100, Number(pct[1])));
+    if (/closed/.test(text)) return 0;
+    if (/open/.test(text)) return 100;
+    return null;
+  },
+
+  _firstCard(kind) {
+    const cards = this._cards();
+    if (kind === 'lights') return cards.find(c => !c.classList.contains('blind-card') && this._isLightOn(c)) || cards.find(c => !c.classList.contains('blind-card'));
+    if (kind === 'blinds') return cards.find(c => c.classList.contains('blind-card'));
+    if (kind === 'offline') return cards.find(c => this._isOffline(c));
+    return null;
+  },
+
+  render() {
+    const host = document.getElementById('homeSummary');
+    if (!host) return;
+    const cards = this._cards();
+    const lights = cards.filter(c => !c.classList.contains('blind-card'));
+    const blinds = cards.filter(c => c.classList.contains('blind-card'));
+    const chips = [];
+
+    if (lights.length) {
+      const on = lights.filter(c => this._isLightOn(c)).length;
+      chips.push({
+        kind: 'lights', icon: 'light', tone: on ? 'lumen' : '',
+        title: on ? `${on} light${on === 1 ? '' : 's'} on` : 'Lights off',
+        sub: `${lights.length} light${lights.length === 1 ? '' : 's'}`
+      });
+    }
+    if (blinds.length) {
+      const known = blinds.map(c => this._blindPosition(c)).filter(v => v !== null);
+      const avg = known.length ? Math.round(known.reduce((a, b) => a + b, 0) / known.length) : null;
+      chips.push({
+        kind: 'blinds', icon: 'blind', tone: avg ? 'accent' : '',
+        title: avg === null ? 'Blinds' : avg === 0 ? 'Blinds closed' : avg >= 100 ? 'Blinds open' : `Blinds ${avg}% open`,
+        sub: `${blinds.length} blind${blinds.length === 1 ? '' : 's'}`
+      });
+    }
+    const offline = cards.filter(c => this._isOffline(c)).length;
+    if (offline) {
+      chips.push({ kind: 'offline', icon: 'offline', tone: 'warn', title: `${offline} offline`, sub: 'Tap to see' });
+    }
+
+    const html = chips.map(c => `
+      <button type="button" class="summary-chip ${c.tone ? `is-${c.tone}` : ''}" data-summary="${c.kind}">
+        <span class="summary-ico">${this._icons[c.icon]}</span>
+        <span class="summary-text"><strong>${c.title}</strong><small>${c.sub}</small></span>
+      </button>`).join('');
+    if (this._last !== html) {
+      host.innerHTML = html;
+      this._last = html;
+    }
+    host.hidden = chips.length === 0;
+  }
+};
+window.HomeSummary = HomeSummary;
+
 // The dashboard title is the active home's name. Cached so it paints
 // instantly on the next launch, refreshed from Firestore once auth resolves.
 const HomeTitle = {
@@ -2040,15 +2155,19 @@ const CardReorder = {
       const local = JSON.parse(localStorage.getItem('zaylo-deviceOrder') || '[]');
       if (local.length) this.savedOrder = local;
     } catch (e) { }
+    // The cloud copy of the order is fetched in the background: the cached
+    // order paints the dashboard immediately, and the list is re-sorted only
+    // if another device changed it. (Awaiting it here delayed every launch
+    // by a full Firestore round-trip.)
     const user = Auth.getUser();
     if (user && window.DeviceService) {
-      try {
-        const fb = await DeviceService.getDeviceOrder(user.uid);
-        if (fb?.length) {
-          this.savedOrder = fb;
-          localStorage.setItem('zaylo-deviceOrder', JSON.stringify(fb));
-        }
-      } catch (e) { }
+      const before = JSON.stringify(this.savedOrder || []);
+      Promise.resolve(DeviceService.getDeviceOrder(user.uid)).then((fb) => {
+        if (!fb?.length || JSON.stringify(fb) === before) return;
+        this.savedOrder = fb;
+        try { localStorage.setItem('zaylo-deviceOrder', JSON.stringify(fb)); } catch (e) { }
+        if (this.state !== 'DRAGGING' && typeof rerenderHomeWidgets === 'function') rerenderHomeWidgets();
+      }).catch(() => { });
     }
     return this.savedOrder;
   },
@@ -3617,9 +3736,32 @@ async function confirmDashboardAlarm(deviceId, enabled) {
   );
 }
 
+// Instant feedback: show the requested state the moment the user taps, marked
+// as pending. The device's confirmed state still decides the final render
+// (renderCanonicalDashboardCard), so a rejected command rolls back visibly.
+function showDashboardIntent(card, deviceId, kind, value) {
+  let live;
+  try { live = requireLiveDashboardState(deviceId); } catch (e) { return; }
+  if (kind === 'power') {
+    const target = live.light !== true;
+    if (live.isSleeping === true && target === false) return;
+    card.querySelector('.power-btn')?.classList.toggle('active', target);
+    card.querySelector('.device-icon')?.classList.toggle('on', target);
+    card.classList.toggle('compact-active', target);
+    const status = card.querySelector('.device-status');
+    if (status) status.textContent = target ? 'Turning on…' : 'Turning off…';
+  } else if (kind === 'mode') {
+    card.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', Number(b.dataset.mode) === value));
+  } else if (kind === 'alarm') {
+    card.querySelector('[data-action="alarm"]')?.classList.toggle('active', value === true);
+  }
+  card.classList.add('z-pending');
+}
+
 function setDashboardCardControlBusy(card, busy) {
   if (!card) return;
   card.dataset.controlBusy = busy ? 'true' : 'false';
+  if (!busy) card.classList.remove('z-pending');
   card.querySelectorAll('[data-action="power"], [data-mode]').forEach(control => {
     control.disabled = busy;
     control.setAttribute('aria-busy', busy ? 'true' : 'false');
@@ -3797,6 +3939,7 @@ function setupCardActions() {
       if (card.dataset.controlBusy === 'true') return;
       setDashboardCardControlBusy(card, true);
       Haptic.selection();
+      showDashboardIntent(card, deviceId, 'power');
       try {
         await confirmDashboardPower(deviceId);
         renderCanonicalDashboardCard(deviceId);
@@ -3819,6 +3962,7 @@ function setupCardActions() {
       const mode = parseInt(btn.dataset.mode, 10);
       setDashboardCardControlBusy(card, true);
       Haptic.selection();
+      showDashboardIntent(card, deviceId, 'mode', mode);
       try {
         await confirmDashboardMode(deviceId, mode);
         renderCanonicalDashboardCard(deviceId);
@@ -3841,6 +3985,7 @@ function setupCardActions() {
       const enabled = !toggle.classList.contains('active');
       setDashboardCardControlBusy(card, true);
       Haptic.light();
+      showDashboardIntent(card, deviceId, 'alarm', enabled);
       try {
         await confirmDashboardAlarm(deviceId, enabled);
         renderCanonicalDashboardCard(deviceId);
@@ -4999,6 +5144,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     showAddDeviceModal();
   });
   HomeTitle.showCached();
+  HomeSummary.init();
 
   WidgetLayout.init();
 

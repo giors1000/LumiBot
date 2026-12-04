@@ -3132,18 +3132,19 @@ function setupControlHandlers() {
         const powerLabel = document.getElementById('powerLabel');
         const switchInner = document.querySelector('.switch-inner');
 
+        // Show the requested state immediately (marked pending); the device's
+        // confirmed state still decides the final UI, and a failure rolls back.
         if (powerBtn) {
             powerBtn.disabled = true;
             powerBtn.setAttribute('aria-busy', 'true');
-            powerBtn.style.transition = 'transform 0.1s ease-in';
-            powerBtn.style.transform = 'scale(0.85)';
-            setTimeout(() => {
-                powerBtn.style.transition = 'transform 0.4s cubic-bezier(0.16, 1, 0.3, 1)';
-                powerBtn.style.transform = '';
-            }, 120);
+            powerBtn.classList.toggle('active', newState);
+            powerBtn.classList.add('z-pending');
         }
 
-        if (powerLabel) powerLabel.textContent = 'WAIT';
+        if (powerLabel) {
+            powerLabel.textContent = newState ? 'ON' : 'OFF';
+            powerLabel.classList.toggle('active', newState);
+        }
 
         // Haptic feedback
         if (typeof Haptic !== 'undefined') {
@@ -3171,6 +3172,7 @@ function setupControlHandlers() {
             if (powerBtn) {
                 powerBtn.disabled = false;
                 powerBtn.setAttribute('aria-busy', 'false');
+                powerBtn.classList.remove('z-pending');
             }
         }
     });

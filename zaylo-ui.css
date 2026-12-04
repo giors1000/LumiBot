@@ -93,17 +93,9 @@ html {
   100% { opacity: 1; transform: none; }
 }
 
-/* Cross-page navigation: the next screen settles in, the old one recedes. */
-@view-transition { navigation: auto; }
-::view-transition-old(root) { animation: 160ms var(--ease-in) both z-vt-out; }
-::view-transition-new(root) { animation: 360ms var(--ease-out) both z-vt-in; }
-@keyframes z-vt-out { to { opacity: 0; transform: scale(0.985); } }
-@keyframes z-vt-in { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
-
-/* The device name travels from its dashboard card into the device header */
-:root .device-page .device-title { view-transition-name: z-device-title; }
-::view-transition-group(z-device-title) { animation-duration: 420ms; animation-timing-function: var(--ease-out); }
-::view-transition-old(z-device-title), ::view-transition-new(z-device-title) { height: 100%; object-fit: none; object-position: left center; }
+/* Page-to-page navigation is deliberately instant: no cross-document view
+   transition (it held every navigation for ~0.5 s and cost GPU memory on
+   phones). Screens settle in with the light content rise below instead. */
 
 /* Theme switch: a circular reveal from the toggle (set by app.js) */
 :root.z-theme-switching::view-transition-old(root) { animation: none; z-index: 1; }
@@ -1020,6 +1012,95 @@ html {
   -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
 :root .compact-reorder-done { background: var(--accent); color: var(--on-accent); box-shadow: none; }
+
+/* Home at a glance */
+:root .home-summary {
+  display: flex;
+  gap: 8px;
+  margin: 4px calc(var(--z-gutter) * -1) 6px;
+  padding: 2px var(--z-gutter) 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-shrink: 0;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  animation: z-rise 520ms var(--ease-out) 40ms both;
+}
+:root .app > :is(.app-header, .section-header, .blind-group-control) { flex-shrink: 0; }
+:root .home-summary[hidden] { display: none; }
+:root .summary-chip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px 16px 8px 10px;
+  border-radius: 18px;
+  border: 1px solid var(--z-line);
+  background: var(--z-surface);
+  color: var(--z-text);
+  font: inherit;
+  text-align: left;
+  scroll-snap-align: start;
+  cursor: pointer;
+  transition: transform 380ms var(--ease-spring), background-color 300ms var(--ease-out), border-color 300ms var(--ease-out);
+}
+[data-theme="light"] .summary-chip { border-color: transparent; box-shadow: var(--shadow-xs); }
+:root .summary-chip:active { transform: scale(0.96); }
+:root .summary-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: var(--z-surface-2);
+  color: var(--z-text-2);
+  flex-shrink: 0;
+  transition: background-color 300ms var(--ease-out), color 300ms var(--ease-out);
+}
+:root .summary-ico svg { width: 19px; height: 19px; }
+:root .summary-text { display: flex; flex-direction: column; gap: 1px; white-space: nowrap; }
+:root .summary-text strong { font-size: 14.5px; font-weight: 600; letter-spacing: -0.015em; }
+:root .summary-text small { font-size: 12px; color: var(--z-text-3); }
+:root .summary-chip.is-lumen .summary-ico { background: var(--lumen); color: var(--on-lumen); }
+:root .summary-chip.is-lumen { border-color: rgb(var(--lumen-rgb) / 0.3); }
+:root .summary-chip.is-accent .summary-ico { background: var(--accent-soft); color: var(--accent-light); }
+:root .summary-chip.is-warn .summary-ico { background: rgb(245 165 36 / 0.14); color: var(--warning); }
+:root .summary-chip.is-warn { border-color: rgb(245 165 36 / 0.3); }
+@keyframes z-spotlight { 0% { box-shadow: 0 0 0 0 rgb(var(--accent-rgb) / 0.55); } 100% { box-shadow: 0 0 0 14px rgb(var(--accent-rgb) / 0); } }
+:root .device-card.z-spotlight { animation: z-spotlight 900ms var(--ease-out) 2; }
+
+/* Large cards, flatter: one surface, a slim mode switch, a footer line */
+:root:not([data-widget-layout="compact"]) .device-card .device-header { margin-bottom: 14px; }
+:root:not([data-widget-layout="compact"]) :is(.mode-row, .blind-quick-row) {
+  margin-bottom: 4px;
+  border-radius: 14px;
+}
+:root:not([data-widget-layout="compact"]) :is(.mode-row, .blind-quick-row)::before { border-radius: 11px; }
+:root:not([data-widget-layout="compact"]) :is(.mode-btn, .blind-quick-btn) {
+  flex-direction: row;
+  justify-content: center;
+  min-height: 42px;
+  padding: 6px 4px;
+  gap: 6px;
+  border-radius: 11px;
+}
+:root:not([data-widget-layout="compact"]) :is(.mode-icon, .blind-quick-icon) svg { width: 16px; height: 16px; }
+:root:not([data-widget-layout="compact"]) :is(.mode-label, .blind-quick-label) { font-size: 13px; }
+:root:not([data-widget-layout="compact"]) .device-card .quick-row,
+[data-theme="light"]:not([data-widget-layout="compact"]) .device-card .quick-row {
+  min-height: 52px;
+  margin-top: 10px;
+  padding: 12px 2px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--z-line);
+  border-radius: 0;
+}
+:root:not([data-widget-layout="compact"]) .device-card .quick-text { flex-direction: row; align-items: baseline; gap: 8px; }
+:root:not([data-widget-layout="compact"]) .device-card .quick-value { font-size: 14px; color: var(--z-text-2); font-variant-numeric: tabular-nums; }
+:root:not([data-widget-layout="compact"]) .device-card .blind-auto-carousel { margin-top: 10px; border-top: 1px solid var(--z-line); border-radius: 0; padding-top: 2px; }
+:root:not([data-widget-layout="compact"]) .device-card .blind-auto-carousel .quick-row { border-top: 0; margin-top: 0; }
 
 /* Compact (two-column) home grid — tiles, Apple-Home style */
 :root[data-widget-layout="compact"] .device-card {
@@ -2259,6 +2340,92 @@ html {
 }
 :root .modal-value-display { font-weight: 650; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 :root .ai-title { color: var(--z-text); font-weight: 600; }
+
+/* --------------------------------------------------------------------------
+   18. Performance: no live blur behind fixed bars, no idle GPU work
+   -------------------------------------------------------------------------- */
+:root {
+  --z-chrome: rgba(17, 17, 20, 0.97);
+}
+[data-theme="light"] { --z-chrome: rgba(255, 255, 255, 0.97); }
+[data-theme="oled"] { --z-chrome: rgba(10, 10, 12, 0.98); }
+:root :is(.floating-dock, .gp-tabs, .setup-footer, .mqtt-status, .rescue-header, .reorder-banner,
+  .compact-reorder-bar, .network-banner, .toast, .floating-squircle, .status-squircle) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+[data-theme="light"] .floating-dock { background: var(--z-chrome); }
+[data-theme="light"] .gp-tabs { background: var(--z-surface-3); }
+:root .modal-backdrop.active, :root .context-menu-backdrop.visible, :root .gp-sheet-bd {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(0, 0, 0, 0.6);
+}
+[data-theme="light"] :is(.modal-backdrop.active, .context-menu-backdrop.visible, .gp-sheet-bd) { background: rgba(12, 12, 20, 0.36); }
+/* The blinds window keeps its sky, but stops animating light beams & clouds */
+:root :is(.sunlight-beam, .sunlight-beam-1, .sunlight-beam-2, .sunlight-beam-3, .blinds-sky, .sp-blinds-sky),
+:root .blinds-sky::before, :root .blinds-sky::after { animation: none !important; }
+:root .sunlight-beams-container { filter: none; }
+
+:root .device-page .position-label:not(.is-moving) { animation: none; }
+
+/* "Update ready" prompt */
+:root .z-update-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 3000;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  transform: translateX(-50%);
+  animation: z-update-in 520ms var(--ease-spring) both;
+}
+@keyframes z-update-in { from { opacity: 0; transform: translate(-50%, 20px) scale(0.95); } to { opacity: 1; transform: translateX(-50%); } }
+
+/* Pending: the tap shows its result immediately; a quiet ring says the
+   device hasn't confirmed yet. */
+@keyframes z-pending-ring { to { transform: rotate(360deg); } }
+:root .device-card.z-pending .power-btn::after,
+:root .main-power-btn.z-pending::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  border-top-color: var(--lumen);
+  border-right-color: rgb(var(--lumen-rgb) / 0.35);
+  animation: z-pending-ring 0.9s linear infinite;
+  pointer-events: none;
+}
+:root .main-power-btn.z-pending::after {
+  inset: -9px;
+  width: auto;
+  height: auto;
+  margin: 0;
+  top: -9px;
+  left: -9px;
+  right: -9px;
+  bottom: -9px;
+  background: none;
+  opacity: 1;
+  transform: none;
+  border-width: 3px;
+}
+:root .device-card.z-pending :is(.mode-row, .blind-quick-row)::before { animation: z-breathe 1.1s ease-in-out infinite; }
+:root .device-card.z-pending .toggle-mini.active { opacity: 0.75; }
+:root .device-card[data-control-busy="true"] :is(.power-btn, .mode-btn):disabled { opacity: 1; cursor: progress; }
+:root .main-power-btn:disabled { opacity: 1; cursor: progress; }
 
 /* --------------------------------------------------------------------------
    99. Reduced motion — keep state changes, drop travel

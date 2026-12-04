@@ -252,6 +252,7 @@ const Auth = {
             try {
                 localStorage.removeItem('zaylo-activeHomeId');
                 localStorage.removeItem('zaylo-homeName');
+                localStorage.removeItem('zaylo-activeHomeUser');
                 if (typeof HomeService !== 'undefined') HomeService.clearCache();
             } catch(e) {}
 

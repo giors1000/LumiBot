@@ -1,6 +1,6 @@
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '2.9.1';
 const CACHE_NAME = `zaylo-v${APP_VERSION}`;
-const NETWORK_FIRST_EXTENSIONS = new Set(['.html', '.js', '.css']);
+// App files are served stale-while-revalidate from the release-scoped cache.
 const REQUIRED_ASSETS = [
     './',
     './index.html',
@@ -117,65 +117,39 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    const path = url.pathname;
-    const dotIndex = path.lastIndexOf('.');
-    const ext = dotIndex >= 0 ? path.slice(dotIndex).toLowerCase() : '';
-    const isCriticalAppAsset = event.request.mode === 'navigate' || NETWORK_FIRST_EXTENSIONS.has(ext);
+    // (navigations and app files share one strategy below)
 
-    // Critical app code is Network-First so a missed cache-name bump cannot leave
-    // the installed PWA running stale blind control logic when the network is
-    // available. Offline still falls back to the cached copy.
+    // Same-origin app files: Stale-While-Revalidate.
+    // The cache is scoped to this release (CACHE_NAME = zaylo-v<version>) and
+    // precached at install, so pages and scripts open instantly from the phone
+    // instead of waiting on ~15 network round-trips per screen. Every request
+    // still revalidates in the background, so even a release shipped without a
+    // version bump heals on the next launch. Offline uses the cached copy.
     if (isOrigin) {
-        if (isCriticalAppAsset) {
-            event.respondWith(
-                fetchWithTimeout(event.request, { cache: 'no-cache' }, 5000)
-                    .then(async (networkResponse) => {
-                        if (networkResponse && networkResponse.status === 200) {
-                            const responseToCache = networkResponse.clone();
-                            const cacheKey = url.origin + url.pathname;
-                            const cache = await caches.open(CACHE_NAME);
-                            await cache.put(cacheKey, responseToCache);
-                        }
-                        return networkResponse;
-                    })
-                    .catch(() => {
-                        return caches.match(event.request, { ignoreSearch: true })
-                            .then((cachedResponse) => cachedResponse ||
-                                (event.request.mode === 'navigate' ? caches.match('./index.html') : null));
-                    })
-            );
-            return;
-        }
-
-        // Static media/icons: Serve cached immediately, update cache in background.
-        const networkFetch = fetch(event.request).then(async (networkResponse) => {
-                        if (networkResponse && networkResponse.status === 200) {
-                            const responseToCache = networkResponse.clone();
-                            // Normalize the cache key to the path WITHOUT the ?v=
-                            // query so repeated version bumps overwrite a single
-                            // entry instead of piling up stale ?v=N copies that
-                            // ignoreSearch could later serve. Matches the install
-                            // precache, which stores bare paths.
-                            const cacheKey = url.origin + url.pathname;
-                            const cache = await caches.open(CACHE_NAME);
-                            await cache.put(cacheKey, responseToCache);
-                        }
-                        return networkResponse;
-                    }).catch(() => {
-                        // Network failed, return nothing (cached version already served)
-                        return null;
-                    });
-        event.waitUntil(networkFetch.then(() => undefined));
-        event.respondWith(
-            caches.match(event.request, { ignoreSearch: true })
-                .then((cachedResponse) => cachedResponse || networkFetch)
-                .catch(() => {
-                    // Offline fallback for navigation requests
-                    if (event.request.mode === 'navigate') {
-                        return caches.match('./index.html');
-                    }
-                })
-        );
+        const cacheKey = url.origin + url.pathname;
+        const refresh = fetchWithTimeout(event.request, { cache: 'no-cache' }, 8000)
+            .then(async (networkResponse) => {
+                if (networkResponse && networkResponse.status === 200 && networkResponse.type === 'basic') {
+                    const cache = await caches.open(CACHE_NAME);
+                    await cache.put(cacheKey, networkResponse.clone());
+                }
+                return networkResponse;
+            });
+        event.waitUntil(refresh.then(() => undefined, () => undefined));
+        event.respondWith((async () => {
+            const cached = await caches.match(cacheKey) ||
+                await caches.match(event.request, { ignoreSearch: true });
+            if (cached) return cached;
+            try {
+                return await refresh;
+            } catch (error) {
+                if (event.request.mode === 'navigate') {
+                    const shell = await caches.match(new URL('./index.html', self.location).href);
+                    if (shell) return shell;
+                }
+                return Response.error();
+            }
+        })());
         return;
     }
 
@@ -196,4 +170,11 @@ self.addEventListener('fetch', (event) => {
             })
             .catch(() => null)
     );
+});
+
+// Pages ask which release this worker serves, to decide whether to offer a refresh.
+self.addEventListener('message', (event) => {
+    if (event.data && event.data.type === 'zaylo-version?' && event.source) {
+        event.source.postMessage({ type: 'zaylo-version', version: APP_VERSION });
+    }
 });

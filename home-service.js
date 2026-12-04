@@ -218,7 +218,32 @@ const HomeService = {
             return this._activeHomeId;
         }
 
-        // 2. Prevent concurrent calls from racing
+        // 2. Fast path: the home this browser last confirmed for THIS user.
+        // Startup used to block on two sequential Firestore reads before any
+        // device could render. Use the cached id now and re-verify it in the
+        // background; if membership changed, reload onto the corrected home.
+        let cachedHomeId = null;
+        let cachedOwner = null;
+        try {
+            cachedHomeId = localStorage.getItem('zaylo-activeHomeId');
+            cachedOwner = localStorage.getItem('zaylo-activeHomeUser');
+        } catch (e) { /* storage blocked */ }
+        if (userId && cachedHomeId && cachedOwner === userId) {
+            this._activeHomeId = cachedHomeId;
+            window.activeHomeId = cachedHomeId;
+            if (!this._backgroundHomeCheck) {
+                this._backgroundHomeCheck = this._resolveActiveHome(userId)
+                    .then((verifiedId) => {
+                        if (verifiedId && verifiedId !== cachedHomeId && typeof location !== 'undefined') {
+                            location.reload();
+                        }
+                    })
+                    .catch((error) => console.warn('[HomeService] Background home check failed:', error));
+            }
+            return cachedHomeId;
+        }
+
+        // 3. Prevent concurrent calls from racing
         if (this._activeHomePromise) {
             return this._activeHomePromise;
         }
@@ -236,6 +261,7 @@ const HomeService = {
      * Internal: resolve the active home (read Firestore, migrate, or create).
      */
     async _resolveActiveHome(userId) {
+        this._cacheUserId = userId || null;
         try {
             // Read user doc for activeHomeId
             const userRef = this.db.collection('users').doc(userId);
@@ -307,8 +333,18 @@ const HomeService = {
     _setActiveHomeCache(homeId) {
         this._activeHomeId = homeId;
         window.activeHomeId = homeId;
+        let uid = this._cacheUserId || null;
+        try {
+            if (!uid && typeof Auth !== 'undefined' && typeof Auth.getUser === 'function') {
+                uid = Auth.getUser() && Auth.getUser().uid;
+            }
+        } catch (e) { /* auth not available on this page */ }
         try {
             localStorage.setItem('zaylo-activeHomeId', homeId);
+            // Tie the cached home to the account that confirmed it, so the
+            // startup fast path never hands one user another user's home.
+            if (uid) localStorage.setItem('zaylo-activeHomeUser', uid);
+            else localStorage.removeItem('zaylo-activeHomeUser');
         } catch(e) {}
     },
 
@@ -320,6 +356,7 @@ const HomeService = {
         window.activeHomeId = null;
         try {
             localStorage.removeItem('zaylo-activeHomeId');
+            localStorage.removeItem('zaylo-activeHomeUser');
         } catch(e) {}
     },
 

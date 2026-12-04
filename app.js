@@ -492,6 +492,40 @@ window.ZIcons = ZIcons;
   else start();
 })();
 
+// ============================================
+// Update prompt
+// ============================================
+// The service worker serves the app from the phone instantly and refreshes
+// it in the background. When a new release takes over, offer a one-tap
+// refresh instead of silently running the previous version until relaunch.
+(function updatePrompt() {
+  if (!('serviceWorker' in navigator)) return;
+  let hadController = !!navigator.serviceWorker.controller;
+  const pageVersion = (() => {
+    const s = document.querySelector('script[src*="app.js?v="]');
+    const m = s && s.getAttribute('src').match(/[?&]v=([^&]+)/);
+    return m ? m[1] : null;
+  })();
+  const show = () => {
+    if (document.querySelector('.z-update-pill')) return;
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.className = 'z-update-pill';
+    pill.innerHTML = `${ZIcons.svg('refresh', 16)}<span>Update ready — tap to refresh</span>`;
+    pill.addEventListener('click', () => location.reload());
+    document.body.appendChild(pill);
+  };
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'zaylo-version' && pageVersion && e.data.version !== pageVersion) show();
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; } // first install, nothing to refresh
+    const sw = navigator.serviceWorker.controller;
+    if (sw && pageVersion) sw.postMessage({ type: 'zaylo-version?' });
+    else show();
+  });
+})();
+
 // Remember where the last tap landed so theme reveals grow from the finger.
 document.addEventListener('pointerdown', (e) => {
   Theme._lastPointer = { x: e.clientX, y: e.clientY, t: performance.now() };

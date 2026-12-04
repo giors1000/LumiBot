@@ -42,7 +42,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=2.9.0">
+    <link rel="stylesheet" href="styles.css?v=2.9.1">
 
     <style>
         /* Index Page - Premium Mobile Design with Theme Support */
@@ -2901,7 +2901,7 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="zaylo-ui.css?v=2.9.0">
+    <link rel="stylesheet" href="zaylo-ui.css?v=2.9.1">
 </head>
 
 <body>
@@ -2959,6 +2959,9 @@
                 <button class="header-btn" id="settingsBtn" type="button" aria-haspopup="dialog" aria-label="Settings"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
             </div>
         </header>
+
+        <!-- At-a-glance summary of the home (filled by HomeSummary in index.js) -->
+        <div class="home-summary" id="homeSummary" role="group" aria-label="Home at a glance"></div>
 
         <!-- Section Header -->
         <div class="section-header">
@@ -3380,18 +3383,18 @@
     <!-- Paho MQTT client -->
     <script src="paho-mqtt.min.js"></script>
 
-    <script src="app.js?v=2.9.0"></script>
-    <script src="state-store.js?v=2.9.0"></script>
-    <script src="automation-engine.js?v=2.9.0" defer></script>
-    <script src="auth.js?v=2.9.0"></script>
-    <script src="runtime-config.js?v=2.9.0"></script>
-    <script src="mqtt.js?v=2.9.0"></script>
-    <script src="device-service.js?v=2.9.0"></script>
-    <script src="home-service.js?v=2.9.0"></script>
-    <script src="qrcode-gen.js?v=2.9.0"></script>
-    <script src="blind-schema.js?v=2.9.0"></script>
-    <script src="blind-sync.js?v=2.9.0"></script>
-    <script src="index.js?v=2.9.0"></script>
+    <script src="app.js?v=2.9.1"></script>
+    <script src="state-store.js?v=2.9.1"></script>
+    <script src="automation-engine.js?v=2.9.1" defer></script>
+    <script src="auth.js?v=2.9.1"></script>
+    <script src="runtime-config.js?v=2.9.1"></script>
+    <script src="mqtt.js?v=2.9.1"></script>
+    <script src="device-service.js?v=2.9.1"></script>
+    <script src="home-service.js?v=2.9.1"></script>
+    <script src="qrcode-gen.js?v=2.9.1"></script>
+    <script src="blind-schema.js?v=2.9.1"></script>
+    <script src="blind-sync.js?v=2.9.1"></script>
+    <script src="index.js?v=2.9.1"></script>
     <script>
         // Register Service Worker for PWA
         if ('serviceWorker' in navigator) {
