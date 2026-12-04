@@ -251,6 +251,7 @@ const Auth = {
             // CRITICAL: Clear home caching so next user doesn't see ghost data
             try {
                 localStorage.removeItem('zaylo-activeHomeId');
+                localStorage.removeItem('zaylo-homeName');
                 if (typeof HomeService !== 'undefined') HomeService.clearCache();
             } catch(e) {}
 

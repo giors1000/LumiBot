@@ -21,7 +21,7 @@ html:has(.diagnostics-page) body {
     overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
     background:
-        radial-gradient(110% 80% at 100% 0%, rgba(124, 58, 237, 0.08), transparent 52%),
+        radial-gradient(110% 80% at 100% 0%, rgb(var(--accent-rgb) / 0.08), transparent 52%),
         var(--bg-primary);
 }
 
@@ -56,8 +56,6 @@ html:has(.diagnostics-page) body {
     height: 44px;
     border-radius: 14px;
     background: var(--bg-glass-strong);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
     border: 1px solid var(--border-glass);
     color: var(--text-primary);
     display: flex;
@@ -77,8 +75,6 @@ html:has(.diagnostics-page) body {
 .floating-squircle {
     pointer-events: auto;
     background: var(--bg-glass-strong);
-    backdrop-filter: blur(24px) saturate(180%);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
     border: 1px solid var(--border-glass);
     border-radius: 14px;
     padding: 0 16px;
@@ -144,7 +140,7 @@ html:has(.diagnostics-page) body {
 }
 .status-dot.online {
     background: var(--success);
-    box-shadow: 0 0 6px var(--success-glow);
+    box-shadow: none;
 }
 .status-dot.connecting {
     background: var(--warning);
@@ -198,8 +194,8 @@ html:has(.diagnostics-page) body {
     font-size: clamp(13px, 3.5vw, 14px);
     font-weight: 800;
     color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.1em;
+    text-transform: none;
+    letter-spacing: 0;
     margin: 0;
     margin-bottom: var(--spacing-sm);
 }
@@ -289,8 +285,8 @@ html:has(.diagnostics-page) body {
     font-size: var(--font-size-xs);
     font-weight: 600;
     color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
+    text-transform: none;
+    letter-spacing: 0;
     margin-bottom: 2px;
 }
 
@@ -298,7 +294,7 @@ html:has(.diagnostics-page) body {
     font-size: var(--font-size-xl);
     font-weight: 700;
     color: var(--text-primary);
-    font-family: 'Roboto Mono', monospace;
+    font-family: var(--font-mono);
     max-width: 100%;
     overflow-wrap: anywhere;
 }
@@ -308,7 +304,7 @@ html:has(.diagnostics-page) body {
 }
 
 .highlight-val {
-    font-family: 'Roboto Mono', monospace;
+    font-family: var(--font-mono);
     font-weight: 600;
     color: var(--accent);
     font-size: var(--font-size-md);
@@ -435,7 +431,7 @@ html:has(.diagnostics-page) body {
 .stat-sub {
     font-size: var(--font-size-xs);
     color: var(--text-secondary);
-    font-family: 'Roboto Mono', monospace;
+    font-family: var(--font-mono);
 }
 
 .progress-bar-bg {
@@ -522,18 +518,18 @@ html:has(.diagnostics-page) body {
 }
 
 .gate-bar.move {
-    background: linear-gradient(180deg, rgba(124, 58, 237, 0.8), rgba(124, 58, 237, 0.4));
+    background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.8), rgb(var(--accent-rgb) / 0.4));
 }
 
 .gate-bar.static {
-    background: linear-gradient(180deg, rgba(20, 184, 166, 0.7), rgba(20, 184, 166, 0.3));
+    background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.7), rgb(var(--accent-rgb) / 0.3));
 }
 
 .gate-label {
     font-size: 9px;
     font-weight: 700;
     color: var(--text-tertiary);
-    font-family: 'Roboto Mono', monospace;
+    font-family: var(--font-mono);
 }
 
 .gate-legend {
@@ -560,11 +556,11 @@ html:has(.diagnostics-page) body {
 }
 
 .gate-legend-dot.move {
-    background: rgba(124, 58, 237, 0.7);
+    background: rgb(var(--accent-rgb) / 0.7);
 }
 
 .gate-legend-dot.static {
-    background: rgba(20, 184, 166, 0.6);
+    background: rgb(var(--accent-rgb) / 0.6);
 }
 
 /* ── Toggle Source Breakdown ─────────────────── */
@@ -587,18 +583,18 @@ html:has(.diagnostics-page) body {
 }
 
 .source-count {
-    font-family: 'Roboto Mono', monospace;
+    font-family: var(--font-mono);
     font-weight: 700;
     font-size: 16px;
     color: var(--text-primary);
 }
 
 .source-label {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--text-tertiary);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 /* ── Status Badges ───────────────────────────── */
@@ -624,7 +620,7 @@ html:has(.diagnostics-page) body {
 }
 
 .status-badge.active {
-    background: rgba(124, 58, 237, 0.12);
+    background: rgb(var(--accent-rgb) / 0.12);
     color: var(--accent);
 }
 
@@ -644,7 +640,7 @@ html:has(.diagnostics-page) body {
 .code-card {
     padding: var(--spacing-sm);
     border-radius: var(--radius-md);
-    font-family: 'Roboto Mono', monospace;
+    font-family: var(--font-mono);
     font-size: 11px;
     background: rgba(0, 0, 0, 0.4);
     border: 1px solid rgba(255, 255, 255, 0.05);
@@ -676,8 +672,8 @@ html:has(.diagnostics-page) body {
     min-width: 40px;
     flex-shrink: 0;
     font-weight: 600;
-    font-size: 10px;
-    text-transform: uppercase;
+    font-size: 12px;
+    text-transform: none;
 }
 
 .c-info {
@@ -739,10 +735,10 @@ html:has(.diagnostics-page) body {
 }
 
 .rule-status {
-    font-size: 10px;
+    font-size: 12px;
     font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    text-transform: none;
+    letter-spacing: 0;
 }
 
 .rule-item.enabled .rule-status {

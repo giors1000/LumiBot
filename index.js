@@ -450,11 +450,58 @@ const WidgetLayout = {
     if (!deviceId) return;
     const type = card.dataset.deviceType;
     const isBlindOrStepper = type === 'blind' || type === 'stepper';
+    _tagCardForPageTransition(card);
     window.location.href = isBlindOrStepper
       ? `blind-device.html?id=${deviceId}`
       : `device.html?id=${deviceId}`;
   }
 };
+
+// The dashboard title is the active home's name. Cached so it paints
+// instantly on the next launch, refreshed from Firestore once auth resolves.
+const HomeTitle = {
+  KEY: 'zaylo-homeName',
+  _set(name) {
+    const clean = String(name || '').trim() || 'My Home';
+    const el = document.getElementById('homeTitle');
+    if (el) el.textContent = clean;
+    const btn = document.getElementById('homeSettingsBtn');
+    if (btn) btn.setAttribute('aria-label', `${clean} — home settings, members and switching homes`);
+    document.title = `${clean} · Zaylo`;
+  },
+  showCached() {
+    let cached = null;
+    try { cached = localStorage.getItem(this.KEY); } catch (e) { /* storage blocked */ }
+    this._set(cached);
+  },
+  async refresh(homeId) {
+    if (!homeId || typeof HomeService === 'undefined') return;
+    try {
+      const details = await HomeService.getHomeDetails(homeId);
+      if (details && details.name) {
+        try { localStorage.setItem(this.KEY, details.name); } catch (e) { /* storage blocked */ }
+        this._set(details.name);
+      }
+    } catch (e) { /* keep the cached title */ }
+  }
+};
+window.HomeTitle = HomeTitle;
+
+// Cross-page morph: the tapped card's name glides into the device page
+// header (that header carries the same view-transition-name in zaylo-ui.css).
+function _tagCardForPageTransition(card) {
+  try {
+    document.querySelectorAll('[data-vt-tagged]').forEach(el => {
+      el.style.viewTransitionName = '';
+      el.removeAttribute('data-vt-tagged');
+    });
+    const name = card && card.querySelector('.device-name');
+    if (name) {
+      name.style.viewTransitionName = 'z-device-title';
+      name.setAttribute('data-vt-tagged', '');
+    }
+  } catch (e) { /* cosmetic only */ }
+}
 
 // ============================================
 // Device Rescue & Diagnostics (Web Bluetooth)
@@ -983,7 +1030,7 @@ const DeviceRescue = {
       reportHtml += `</div>`;
       
       // Prepend report
-      this.els.diagOutput.innerHTML = reportHtml + `<div style="margin-top:10px;font-size:11px;color:var(--text-tertiary);text-transform:uppercase;letter-spacing:1px;">Raw Telemetry Payload</div>` + this.els.diagOutput.innerHTML;
+      this.els.diagOutput.innerHTML = reportHtml + `<div style="margin-top:10px;font-size:11px;color:var(--text-tertiary);text-transform:none; letter-spacing:0;">Raw Telemetry Payload</div>` + this.els.diagOutput.innerHTML;
       
     } catch (e) {
       console.error(e);
@@ -3006,13 +3053,13 @@ function renderNoConnectionCard(list) {
   card.style.pointerEvents = 'none'; // Prevent interaction
   card.innerHTML = `
     <div class="device-header" style="justify-content: center; text-align: center; flex-direction: column; gap: 16px; padding: 20px 0;">
-        <div class="device-icon" style="background: rgba(239, 68, 68, 0.1); border: 2px solid rgba(239, 68, 68, 0.2); width: 64px; height: 64px; font-size: 32px; margin: 0 auto; box-shadow: 0 4px 20px rgba(239,68,68,0.15);">
+        <div class="device-icon" style="background: rgba(239, 68, 68, 0.1); border: 2px solid rgba(239, 68, 68, 0.2); width: 64px; height: 64px; font-size: 32px; margin: 0 auto; box-shadow:0 4px 20px rgba(239,68,68,0.15);">
             <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity:0.3;"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
-            <div class="status-dot" style="background: var(--danger); box-shadow: 0 0 10px rgba(239,68,68,0.5);"></div>
+            <div class="status-dot" style="background: var(--danger); box-shadow:0 0 10px rgba(239,68,68,0.5);"></div>
         </div>
         <div class="device-details" style="width: 100%;">
-            <div class="device-name" style="font-size: 18px; color: var(--danger);">No MQTT Connection</div>
-            <div class="device-status" style="white-space: normal; margin-top: 8px;">Network or broker error. Retrying...</div>
+            <div class="device-name" style="font-size: 18px;">Can't reach your devices</div>
+            <div class="device-status" style="white-space: normal; margin-top: 8px;">Check your internet connection. We'll keep trying in the background.</div>
         </div>
     </div>
   `;
@@ -3339,7 +3386,11 @@ function updateDeviceCard(deviceId, state) {
   }
 
   const status = card.querySelector('.device-status');
-  if (status) status.textContent = `${statusText} • ${lightOn ? 'On' : 'Off'}`;
+  const lampText = state?.lampActuation === 'fault' ? 'Servo fault' :
+    state?.lampActuation === 'recovery_pending' ? 'Check switch' :
+    state?.lampActuation === 'preview' ? 'Preview' :
+    state?.lampActuation === 'moving' ? 'Switching' : (lightOn ? 'On' : 'Off');
+  if (status) status.textContent = `${statusText} • ${lampText}`;
 
   const powerBtn = card.querySelector('[data-action="power"]');
   if (powerBtn) powerBtn.classList.toggle('active', lightOn);
@@ -3478,8 +3529,12 @@ async function confirmDashboardPower(deviceId) {
   return MQTTClient.publishControlAndConfirm(
     deviceId,
     { light, commandId: createDashboardCommandId() },
-    (state, meta) => Array.isArray(meta.fields) &&
-      meta.fields.includes('light') && state.light === light,
+    (state, meta) => {
+      if (!Array.isArray(meta.fields) || !meta.fields.includes('light')) return false;
+      if (state.lampActuation === 'fault') throw new Error('The switch servo could not move');
+      return state.lampActuation !== 'recovery_pending' &&
+        state.lampActuation !== 'preview' && state.light === light;
+    },
     {
       timeoutMs: DASHBOARD_CONFIRM_TIMEOUT_MS,
       requireLive: true,
@@ -3640,6 +3695,7 @@ function setupCardActions() {
       if (CardReorder.state === 'DRAGGING' || CardReorder.state === 'HELD' || card.classList.contains('hold-active')) return;
       const type = card.dataset.deviceType;
       const isBlindOrStepper = type === 'blind' || type === 'stepper';
+      _tagCardForPageTransition(card);
       window.location.href = isBlindOrStepper
         ? `blind-device.html?id=${deviceId}`
         : `device.html?id=${deviceId}`;
@@ -3938,8 +3994,7 @@ function showAddExistingModal(deviceType = 'lumibot') {
                         font-size: 24px;
                         font-family: monospace;
                         text-align: center;
-                        text-transform: uppercase;
-                        letter-spacing: 2px;
+                        text-transform:none; letter-spacing:0;
                     "
                 >
             </div>
@@ -4039,7 +4094,7 @@ function updateMQTTStatus(connected) {
     status.classList.toggle('connected', connected);
     status.classList.add('visible');
 
-    if (text) text.textContent = connected ? 'MQTT Connected' : 'No MQTT Connection';
+    if (text) text.textContent = connected ? 'Connected' : 'Can’t reach your devices — retrying';
 
     if (connected) {
       setTimeout(() => status.classList.remove('visible'), 3000);
@@ -4675,6 +4730,8 @@ async function showHomeSettingsModal() {
             Toast.success('Home renamed');
             const display = document.getElementById('homeNameDisplay');
             if (display) display.textContent = clean;
+            try { localStorage.setItem(HomeTitle.KEY, clean); } catch (e) { /* storage blocked */ }
+            HomeTitle._set(clean);
           } else {
             Toast.error('Failed to rename');
           }
@@ -4867,6 +4924,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const homeId = await HomeService.getActiveHome(authenticatedUser.uid);
       // Scope localStorage to this home (prevents data bleed between homes)
       DeviceList.setHome(homeId);
+      HomeTitle.refresh(homeId);
       await processHomeInviteFromUrl();
       if (window.DEBUG) console.log('[Index] Active home resolved:', homeId);
     }
@@ -4912,7 +4970,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     warning.style.cssText = `
           position: fixed; top: 0; left: 0; right: 0; background: #ef4444; color: white;
           padding: 12px; text-align: center; z-index: 9999; font-weight: bold;
-          box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+          box-shadow:0 2px 10px rgba(0,0,0,0.2);
       `;
     warning.innerHTML = `
           ⚠️ Running via file:// protocol. Connection issues expected. 
@@ -4936,6 +4994,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // Empty state add button
   document.getElementById('emptyAddBtn')?.addEventListener('click', showAddDeviceModal);
+  document.getElementById('headerAddBtn')?.addEventListener('click', () => {
+    Haptic.light();
+    showAddDeviceModal();
+  });
+  HomeTitle.showCached();
 
   WidgetLayout.init();
 
@@ -4983,23 +5046,34 @@ document.addEventListener('DOMContentLoaded', async () => {
     const { modal, close } = Modal.create({
       title: 'Settings',
       content: `
-        <div style="margin-bottom: 20px;">
-          <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 16px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:14px;">
-            <div style="flex:1; min-width:0;">
-              <div style="font-size:15px; font-weight:700; color:var(--text-primary); margin-bottom:3px;">OLED True Black</div>
-              <div style="font-size:12px; color:var(--text-tertiary); line-height:1.3;">Pure #000 backgrounds — saves battery on OLED screens</div>
-            </div>
-            <div class="toggle-mini ${isOled ? 'active' : ''}" id="oledToggle" style="margin-left:14px;">
-              <div class="thumb"></div>
-            </div>
+        <section class="z-sheet-section">
+          <h4 class="z-sheet-heading">Appearance</h4>
+          <div class="z-choice-row" role="radiogroup" aria-label="Theme" id="appearanceChoice">
+            <button type="button" class="z-choice" role="radio" data-theme-choice="auto">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M12 18h.01"/></svg>
+              <span>Auto</span>
+            </button>
+            <button type="button" class="z-choice" role="radio" data-theme-choice="light">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+              <span>Light</span>
+            </button>
+            <button type="button" class="z-choice" role="radio" data-theme-choice="dark">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              <span>Dark</span>
+            </button>
+            <button type="button" class="z-choice" role="radio" data-theme-choice="oled">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/></svg>
+              <span>Black</span>
+            </button>
           </div>
-        </div>
+          <p class="z-sheet-hint">Black uses pure black backgrounds to save battery on OLED phones.</p>
+        </section>
 
-        <div style="margin-bottom: 24px;">
-          <h4 style="margin-bottom: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); border-bottom: 1px solid var(--border-glass); padding-bottom: 8px;">Home Widgets</h4>
+        <section class="z-sheet-section">
+          <h4 class="z-sheet-heading">Home screen</h4>
           <div class="settings-card">
-            <div class="settings-card-title">Device Card Size</div>
-            <div class="settings-card-subtitle">Large keeps the full dashboard controls. Compact creates a two-column home grid with tap controls.</div>
+            <div class="settings-card-title">Device card size</div>
+            <div class="settings-card-subtitle">Large shows every control on the card. Compact fits two devices per row — tap a tile to switch it.</div>
             <div class="widget-layout-segmented" role="group" aria-label="Device card size">
               <button class="widget-layout-choice ${currentWidgetLayout === 'large' ? 'active' : ''}" type="button" data-widget-layout-choice="large">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -5015,13 +5089,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             <button id="compactReorderStartBtn" class="widget-reorder-button" type="button">
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></svg>
-              <span>${currentWidgetLayout === 'large' ? 'Hold to reorder widgets' : 'Reorder Widgets'}</span>
+              <span>${currentWidgetLayout === 'large' ? 'How to reorder devices' : 'Reorder devices'}</span>
             </button>
           </div>
-        </div>
+        </section>
         
         <div style="margin-bottom: 24px;">
-            <h4 style="margin-bottom: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); border-bottom: 1px solid var(--border-glass); padding-bottom: 8px;">Location & Weather</h4>
+            <h4 class="z-sheet-heading">Location</h4>
             <p style="font-size: 12px; color: var(--text-tertiary); margin-bottom: 12px; line-height: 1.4;">Sets the global location for accurate sunrise, sunset, and weather features across all your devices.</p>
             
             <div style="margin-bottom: 12px;">
@@ -5038,7 +5112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         </div>
 
         <div style="margin-bottom: 24px;">
-            <h4 style="margin-bottom: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); border-bottom: 1px solid var(--border-glass); padding-bottom: 8px;">Sunrise & Sunset Offsets</h4>
+            <h4 class="z-sheet-heading">Sunrise &amp; sunset timing</h4>
             <p style="font-size: 12px; color: var(--text-tertiary); margin-bottom: 16px; line-height: 1.4;">Adjust when sunset/sunrise automations trigger across all devices. Positive values delay the action, negative values trigger it earlier.</p>
 
             <div style="display:flex; flex-direction:column; gap:12px;">
@@ -5063,8 +5137,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <!-- Sunset Offset -->
                 <div style="display:flex; align-items:center; justify-content:space-between; padding:14px 16px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:14px; transition: border-color 0.2s ease;">
                     <div style="display:flex; align-items:center; gap:12px; flex:1; min-width:0;">
-                        <div style="width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg, rgba(124,58,237,0.2), rgba(168,85,247,0.08)); border:1px solid rgba(124,58,237,0.25); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a855f7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10V2"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m16 6-4 4-4-4"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>
+                        <div style="width:36px; height:36px; border-radius:10px; background:linear-gradient(135deg, rgb(var(--accent-rgb) / 0.2), rgb(var(--accent-rgb) / 0.08)); border:1px solid rgb(var(--accent-rgb) / 0.25); display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10V2"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m16 6-4 4-4-4"/><path d="M16 18a4 4 0 0 0-8 0"/></svg>
                         </div>
                         <div>
                             <div style="font-size:14px; font-weight:600; color:var(--text-primary);">Sunset Offset</div>
@@ -5088,12 +5162,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 </div>
                 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                     <div style="padding:10px 12px; border-radius:10px; background:linear-gradient(135deg, rgba(251,191,36,0.1), rgba(245,158,11,0.04)); border:1px solid rgba(251,191,36,0.15); text-align:center;">
-                        <div style="font-size:10px; font-weight:600; color:#f59e0b; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;">Sunrise</div>
+                        <div style="font-size:10px; font-weight:600; color:#f59e0b; text-transform:none; letter-spacing:0; margin-bottom:4px;">Sunrise</div>
                         <div id="sunTimeSunrise" style="font-size:16px; font-weight:700; color:var(--text-primary); font-variant-numeric:tabular-nums;">--:--</div>
                         <div id="sunTimeEffSunrise" style="font-size:11px; color:var(--text-tertiary); margin-top:2px;">effective --:--</div>
                     </div>
-                    <div style="padding:10px 12px; border-radius:10px; background:linear-gradient(135deg, rgba(124,58,237,0.1), rgba(168,85,247,0.04)); border:1px solid rgba(124,58,237,0.15); text-align:center;">
-                        <div style="font-size:10px; font-weight:600; color:#a855f7; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;">Sunset</div>
+                    <div style="padding:10px 12px; border-radius:10px; background:linear-gradient(135deg, rgb(var(--accent-rgb) / 0.1), rgb(var(--accent-rgb) / 0.04)); border:1px solid rgb(var(--accent-rgb) / 0.15); text-align:center;">
+                        <div style="font-size:10px; font-weight:600; color:var(--accent); text-transform:none; letter-spacing:0; margin-bottom:4px;">Sunset</div>
                         <div id="sunTimeSunset" style="font-size:16px; font-weight:700; color:var(--text-primary); font-variant-numeric:tabular-nums;">--:--</div>
                         <div id="sunTimeEffSunset" style="font-size:11px; color:var(--text-tertiary); margin-top:2px;">effective --:--</div>
                     </div>
@@ -5104,73 +5178,114 @@ document.addEventListener('DOMContentLoaded', async () => {
             </div>
         </div>
 
-        <div style="margin-bottom: 24px;">
-            <h4 style="margin-bottom: 12px; font-size: 15px; font-weight: 600; color: var(--text-primary); border-bottom: 1px solid var(--border-glass); padding-bottom: 8px;">Connection</h4>
-            <div style="margin-bottom: 16px;">
-              <label style="display:block; color:var(--text-secondary); margin-bottom:8px; font-size:14px;">MQTT Broker Host</label>
-              <input type="text" id="brokerIpInput" value="${Utils.escapeHtml(currentIP)}" style="width:100%; padding:12px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:12px; color:var(--text-primary); font-family:monospace; font-size:12px;">
-              <p style="font-size:12px; color:var(--text-tertiary); margin-top:6px;">Default: ${Utils.escapeHtml(defaultBrokerHost)}</p>
+        <section class="z-sheet-section">
+            <h4 class="z-sheet-heading">Account</h4>
+            <div class="z-account-row">
+              <div class="z-account-avatar" aria-hidden="true">${Utils.escapeHtml(((Auth.getUser && Auth.getUser() && Auth.getUser().email) || '?').charAt(0).toUpperCase())}</div>
+              <div class="z-account-text">
+                <div class="z-account-label">Signed in as</div>
+                <div class="z-account-email">${Utils.escapeHtml((Auth.getUser && Auth.getUser() && Auth.getUser().email) || 'Unknown account')}</div>
+              </div>
             </div>
-            <div style="margin-bottom: 16px;">
-              <label style="display:block; color:var(--text-secondary); margin-bottom:8px; font-size:14px;">WSS Port</label>
-              <input type="number" id="brokerPortInput" value="${Utils.escapeHtml(currentPort)}" style="width:100%; padding:12px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:12px; color:var(--text-primary); font-family:monospace;">
-              <p style="font-size:12px; color:var(--text-tertiary); margin-top:6px;">Default: 443 (Secure WebSockets)</p>
+            <button type="button" class="btn btn-danger z-signout-btn" id="settingsSignOutBtn">Sign out</button>
+        </section>
+
+        <details class="z-advanced">
+            <summary>
+              <span>Advanced</span>
+              <small>Broker connection — only change if your installer asked you to</small>
+            </summary>
+            <div class="z-advanced-body">
+              <label class="z-field-label" for="brokerIpInput">MQTT broker host</label>
+              <input type="text" id="brokerIpInput" class="input z-mono" value="${Utils.escapeHtml(currentIP)}" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url">
+              <p class="z-sheet-hint">Default: ${Utils.escapeHtml(defaultBrokerHost)}</p>
+              <div class="z-field-grid">
+                <div>
+                  <label class="z-field-label" for="brokerPortInput">Secure WebSocket port</label>
+                  <input type="number" id="brokerPortInput" class="input z-mono" value="${Utils.escapeHtml(currentPort)}" inputmode="numeric">
+                </div>
+                <div>
+                  <label class="z-field-label" for="brokerPathInput">Path</label>
+                  <input type="text" id="brokerPathInput" class="input z-mono" value="${Utils.escapeHtml(currentPath)}" autocomplete="off" autocapitalize="off" spellcheck="false">
+                </div>
+              </div>
+              <p class="z-sheet-hint">Defaults: port 443, path /mqtt. Leave the path empty for a direct connection.</p>
+              <button type="button" class="btn btn-secondary" id="brokerSaveBtn">Save connection &amp; reload</button>
             </div>
-            <div style="margin-bottom: 16px;">
-              <label style="display:block; color:var(--text-secondary); margin-bottom:8px; font-size:14px;">WebSocket Path</label>
-              <input type="text" id="brokerPathInput" value="${Utils.escapeHtml(currentPath)}" style="width:100%; padding:12px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:12px; color:var(--text-primary); font-family:monospace;">
-              <p style="font-size:12px; color:var(--text-tertiary); margin-top:6px;">Default: /mqtt (Mosquitto standard). Leave empty for direct connection.</p>
-            </div>
-            <div style="padding:12px; background:rgba(99,102,241,0.1); border-radius:12px; border:1px solid rgba(99,102,241,0.2);">
-               <p style="color:var(--accent); font-size:12px; line-height:1.4; display:flex; align-items:flex-start; gap:4px; max-width:100%;"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; margin-top:2px;"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg> <span>Use the production MQTT websocket host for your Zaylo deployment.</span></p>
-            </div>
-        </div>
+        </details>
       `,
       actions: [
-        { label: 'Cancel', primary: false },
-        {
-          label: 'Save & Reload',
-          primary: true,
-          onClick: () => {
-            const ip = modal.querySelector('#brokerIpInput').value.trim();
-            const port = modal.querySelector('#brokerPortInput').value.trim();
-            const path = modal.querySelector('#brokerPathInput').value.trim();
-
-            if (ip) {
-              localStorage.setItem('zaylo-BrokerIP', ip);
-              localStorage.setItem('zaylo-BrokerPort', port || '443');
-              localStorage.setItem('zaylo-BrokerPath', path);
-              Toast.success('Settings saved. Reloading...');
-              setTimeout(() => location.reload(), 1000);
-            }
-          }
-        }
+        { label: 'Done', primary: true }
       ]
     });
 
-    // OLED toggle handler
-    const oledToggle = modal.querySelector('#oledToggle');
-    if (oledToggle) {
-      oledToggle.addEventListener('click', (e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        const enabling = !oledToggle.classList.contains('active');
-        oledToggle.classList.toggle('active', enabling);
-        Haptic.light();
+    // Appearance: Auto follows the phone; the others are remembered
+    const appearanceChoice = modal.querySelector('#appearanceChoice');
+    const markAppearance = () => {
+      let saved = null;
+      try { saved = localStorage.getItem(Theme.STORAGE_KEY); } catch (e) { /* storage blocked */ }
+      const current = saved ? Theme.get() : 'auto';
+      appearanceChoice?.querySelectorAll('[data-theme-choice]').forEach(btn => {
+        const on = btn.dataset.themeChoice === current;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+    };
+    markAppearance();
+    appearanceChoice?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-theme-choice]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const choice = btn.dataset.themeChoice;
+      if (choice === 'auto') {
+        try { localStorage.removeItem(Theme.STORAGE_KEY); } catch (err) { /* storage blocked */ }
+        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        Theme.transitionTo(prefersDark ? 'dark' : 'light', e);
+        setTimeout(() => { try { localStorage.removeItem(Theme.STORAGE_KEY); } catch (err) { /* storage blocked */ } markAppearance(); }, 650);
+      } else {
+        Theme.transitionTo(choice, e);
+        setTimeout(markAppearance, 650);
+      }
+      Haptic.selection();
+      appearanceChoice.querySelectorAll('[data-theme-choice]').forEach(b => {
+        b.classList.toggle('active', b === btn);
+        b.setAttribute('aria-checked', b === btn ? 'true' : 'false');
+      });
+    });
 
-        if (enabling) {
-          Theme.set('oled');
-        } else {
-          Theme.set('dark');
-        }
-
-        // Update the header theme button icon (moon for dark modes)
-        const themeBtn = document.getElementById('themeToggle');
-        if (themeBtn) {
-          themeBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-moon"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+    // Account
+    modal.querySelector('#settingsSignOutBtn')?.addEventListener('click', () => {
+      Haptic.medium();
+      Modal.confirm('Sign out?', 'You can sign back in at any time. Your devices keep running.', async () => {
+        try {
+          await Auth.signOut();
+        } catch (error) {
+          console.error('[Index] Logout error:', error);
+          Toast.error('Could not sign out. Try again.');
         }
       });
-    }
+    });
+
+    // Advanced: broker connection (the only setting that needs a reload)
+    modal.querySelector('#brokerSaveBtn')?.addEventListener('click', () => {
+      const ip = modal.querySelector('#brokerIpInput').value.trim();
+      const port = modal.querySelector('#brokerPortInput').value.trim();
+      const path = modal.querySelector('#brokerPathInput').value.trim();
+      if (!ip) {
+        Toast.warning('Enter a broker host first');
+        return;
+      }
+      if (port && !/^\d{1,5}$/.test(port)) {
+        Toast.warning('Port must be a number');
+        return;
+      }
+      localStorage.setItem('zaylo-BrokerIP', ip);
+      localStorage.setItem('zaylo-BrokerPort', port || '443');
+      localStorage.setItem('zaylo-BrokerPath', path);
+      Toast.success('Connection saved. Reloading…');
+      setTimeout(() => location.reload(), 900);
+    });
 
     // ── Global Sunrise/Sunset Offset Handlers ──────────────────────
     modal.querySelectorAll('[data-widget-layout-choice]').forEach(btn => {
@@ -5185,7 +5300,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const reorderBtn = modal.querySelector('#compactReorderStartBtn');
         if (reorderBtn) {
           const label = reorderBtn.querySelector('span');
-          if (label) label.textContent = layout === 'large' ? 'Hold to reorder widgets' : 'Reorder Widgets';
+          if (label) label.textContent = layout === 'large' ? 'How to reorder devices' : 'Reorder devices';
         }
         if (typeof Haptic !== 'undefined') Haptic.selection();
       });
@@ -5426,7 +5541,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                     <p style="color: var(--text-secondary); line-height: 1.5; font-size: 14px; margin-bottom: 16px;">
                                         Your browser or device has blocked location access.
                                     </p>
-                                    <div style="background: rgba(99,102,241,0.1); padding: 12px; border-radius: 12px; text-align: left; font-size: 13px; color: var(--text-secondary);">
+                                    <div style="background: rgb(var(--accent-rgb) / 0.1); padding: 12px; border-radius: 12px; text-align: left; font-size: 13px; color: var(--text-secondary);">
                                         <strong>How to fix on Android:</strong>
                                         <ol style="margin-top: 8px; padding-left: 20px; text-align: left; line-height: 1.6;">
                                             <li>Open your device <strong>Settings</strong> &gt; <strong>Apps</strong></li>

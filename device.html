@@ -19,8 +19,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
-    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f3f3f5" media="(prefers-color-scheme: light)">
     <meta name="color-scheme" content="dark light">
     <meta name="format-detection" content="telephone=no">
     <meta name="mobile-web-app-capable" content="yes">
@@ -34,10 +34,10 @@
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=2.8.7">
+    <link rel="stylesheet" href="styles.css?v=2.9.0">
 
     <style>
         /* Device Page Styles */
@@ -79,7 +79,7 @@
         .ambient-orb-1 {
             width: 350px;
             height: 350px;
-            background: radial-gradient(circle, rgba(124, 58, 237, 0.6) 0%, transparent 70%);
+            background: radial-gradient(circle, rgb(var(--accent-rgb) / 0.6) 0%, transparent 70%);
             top: -15%;
             right: -10%;
             animation: ambientFloat1 22s ease-in-out infinite;
@@ -88,7 +88,7 @@
         .ambient-orb-2 {
             width: 300px;
             height: 300px;
-            background: radial-gradient(circle, rgba(168, 85, 247, 0.4) 0%, transparent 70%);
+            background: radial-gradient(circle, rgb(var(--accent-rgb) / 0.4) 0%, transparent 70%);
             bottom: -10%;
             left: -15%;
             animation: ambientFloat2 28s ease-in-out infinite;
@@ -197,8 +197,6 @@
         .floating-squircle {
             pointer-events: auto;
             background: var(--bg-glass-strong);
-            backdrop-filter: blur(24px) saturate(180%);
-            -webkit-backdrop-filter: blur(24px) saturate(180%);
             border: 1px solid var(--border-glass);
             border-radius: 14px;
             padding: 0 16px;
@@ -354,7 +352,7 @@
 
         .status-dot.online {
             background: var(--success);
-            box-shadow: 0 0 6px var(--success-glow);
+            box-shadow: none;
             animation: pulse 2s ease-in-out infinite;
         }
 
@@ -380,7 +378,7 @@
 
         .device-status-badge.sleeping {
             color: var(--accent);
-            border-color: rgba(99, 102, 241, 0.2);
+            border-color: rgb(var(--accent-rgb) / 0.2);
         }
 
         .device-status-badge.connecting {
@@ -452,7 +450,7 @@
             height: 52px;
             background: rgba(255, 255, 255, 0.15);
             border-radius: 50%;
-            transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+            transition: transform 0.35s var(--ease-spring),
                 background 0.2s ease,
                 box-shadow 0.2s ease;
             pointer-events: auto;
@@ -476,31 +474,31 @@
         @media (hover: hover) {
             .dock-pill:hover {
                 background: rgba(255, 255, 255, 0.22);
-                box-shadow: 0 0 15px rgba(99, 102, 241, 0.3);
+                box-shadow: 0 0 15px rgb(var(--accent-rgb) / 0.3);
             }
         }
 
         .dock-pill.dragging {
             cursor: grabbing;
             background: rgba(255, 255, 255, 0.3);
-            box-shadow: 0 0 25px rgba(99, 102, 241, 0.5),
+            box-shadow: 0 0 25px rgb(var(--accent-rgb) / 0.5),
                 0 4px 15px rgba(0, 0, 0, 0.2);
         }
 
         /* Light mode - darker pill for contrast */
         [data-theme="light"] .dock-pill {
-            background: rgba(99, 102, 241, 0.2);
-            box-shadow: 0 0 12px rgba(99, 102, 241, 0.3);
+            background: rgb(var(--accent-rgb) / 0.2);
+            box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.3);
         }
 
         [data-theme="light"] .dock-pill:hover {
-            background: rgba(99, 102, 241, 0.3);
-            box-shadow: 0 0 18px rgba(99, 102, 241, 0.4);
+            background: rgb(var(--accent-rgb) / 0.3);
+            box-shadow: 0 0 18px rgb(var(--accent-rgb) / 0.4);
         }
 
         [data-theme="light"] .dock-pill.dragging {
-            background: rgba(99, 102, 241, 0.45);
-            box-shadow: 0 0 28px rgba(99, 102, 241, 0.55),
+            background: rgb(var(--accent-rgb) / 0.45);
+            box-shadow: 0 0 28px rgb(var(--accent-rgb) / 0.55),
                 0 4px 15px rgba(0, 0, 0, 0.15);
         }
 
@@ -541,7 +539,7 @@
 
         .dock-btn.active svg {
             stroke-width: 2;
-            filter: drop-shadow(0 0 6px var(--accent-glow));
+            filter: none;
         }
 
         /* Tab Content */
@@ -634,7 +632,6 @@
             transform: scale(1.08);
             box-shadow:
                 var(--shadow-xl),
-                0 0 30px var(--accent-glow),
                 inset 0 4px 10px rgba(255, 255, 255, 0.15),
                 inset 0 -4px 10px rgba(0, 0, 0, 0.3);
         }
@@ -655,8 +652,7 @@
             color: white;
             box-shadow:
                 var(--shadow-lg),
-                0 0 50px var(--accent-glow),
-                0 0 80px rgba(124, 58, 237, 0.2),
+                0 0 80px rgb(var(--accent-rgb) / 0.2),
                 inset 0 2px 8px rgba(255, 255, 255, 0.3);
             animation: mainPowerGlow 3s ease-in-out infinite;
         }
@@ -664,7 +660,7 @@
         .main-power-btn.active::before {
             border-color: var(--accent-light);
             opacity: 0.5;
-            box-shadow: 0 0 16px var(--accent-glow);
+            box-shadow: none;
             animation: ringPulse 3s ease-in-out infinite;
         }
 
@@ -674,16 +670,14 @@
             100% {
                 box-shadow:
                     var(--shadow-lg),
-                    0 0 50px var(--accent-glow),
-                    0 0 80px rgba(124, 58, 237, 0.2),
+                    0 0 80px rgb(var(--accent-rgb) / 0.2),
                     inset 0 2px 8px rgba(255, 255, 255, 0.3);
             }
 
             50% {
                 box-shadow:
                     var(--shadow-xl),
-                    0 0 70px var(--accent-glow),
-                    0 0 110px rgba(124, 58, 237, 0.25),
+                    0 0 110px rgb(var(--accent-rgb) / 0.25),
                     inset 0 2px 8px rgba(255, 255, 255, 0.35);
             }
         }
@@ -711,7 +705,7 @@
 
         .power-label.active {
             color: var(--accent);
-            text-shadow: 0 0 20px var(--accent-glow);
+            text-shadow: none;
         }
 
         /* Mode Section */
@@ -723,8 +717,8 @@
             font-size: var(--font-size-sm);
             font-weight: 600;
             color: var(--text-tertiary);
-            text-transform: uppercase;
-            letter-spacing: 1px;
+            text-transform: none;
+            letter-spacing: 0;
             margin-bottom: var(--spacing-md);
         }
 
@@ -832,7 +826,7 @@
             background: var(--accent-gradient);
             color: white;
             border-color: transparent;
-            box-shadow: 0 4px 20px var(--accent-glow), 0 0 30px rgba(124, 58, 237, 0.15);
+            box-shadow: 0 0 30px rgb(var(--accent-rgb) / 0.15);
         }
 
         .mode-btn .mode-icon {
@@ -855,10 +849,10 @@
         }
 
         .mode-btn .mode-label {
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.2px;
+            text-transform: none;
+            letter-spacing: 0;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -892,9 +886,9 @@
             text-align: center;
             margin-bottom: var(--spacing-lg);
             background:
-                linear-gradient(135deg, rgba(124, 58, 237, 0.18), rgba(168, 85, 247, 0.08)),
+                linear-gradient(135deg, rgb(var(--accent-rgb) / 0.18), rgb(var(--accent-rgb) / 0.08)),
                 var(--bg-glass);
-            border: 1px solid rgba(124, 58, 237, 0.35);
+            border: 1px solid rgb(var(--accent-rgb) / 0.35);
             border-radius: var(--radius-xl);
             position: relative;
             overflow: hidden;
@@ -962,17 +956,17 @@
 
         [data-theme="light"] .timer-card {
             background:
-                linear-gradient(135deg, rgba(124, 58, 237, 0.12), rgba(168, 85, 247, 0.06)),
+                linear-gradient(135deg, rgb(var(--accent-rgb) / 0.12), rgb(var(--accent-rgb) / 0.06)),
                 var(--bg-glass);
-            border-color: rgba(124, 58, 237, 0.25);
+            border-color: rgb(var(--accent-rgb) / 0.25);
         }
 
         .timer-title {
             font-size: var(--font-size-xs);
             color: var(--text-secondary);
             margin-bottom: var(--spacing-sm);
-            text-transform: uppercase;
-            letter-spacing: 1.5px;
+            text-transform: none;
+            letter-spacing: 0;
             font-weight: 600;
         }
 
@@ -991,7 +985,7 @@
         }
 
         .timer-countdown.tick {
-            animation: timerTick 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+            animation: timerTick 0.35s var(--ease-spring);
         }
 
         @keyframes timerTick {
@@ -1025,9 +1019,7 @@
             background-size: 200% 100%;
             border-radius: var(--radius-full);
             transition: width 0.1s linear;
-            box-shadow:
-                0 0 12px var(--accent-glow),
-                0 0 20px var(--accent-glow);
+            box-shadow: none;
             animation: progressShimmer 2s ease infinite;
             position: relative;
         }
@@ -1097,8 +1089,8 @@
             align-items: center;
             gap: 6px;
             padding: 6px 12px;
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(139, 92, 246, 0.1));
-            border: 1px solid rgba(99, 102, 241, 0.3);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.15), rgb(var(--accent-rgb) / 0.1));
+            border: 1px solid rgb(var(--accent-rgb) / 0.3);
             border-radius: var(--radius-md);
             font-size: var(--font-size-lg);
             font-weight: 700;
@@ -1108,7 +1100,7 @@
         }
 
         .alarm-time-box:hover {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.25), rgba(139, 92, 246, 0.15));
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.25), rgb(var(--accent-rgb) / 0.15));
             transform: scale(1.02);
         }
 
@@ -1179,7 +1171,7 @@
 
         /* Bouncy animation for sleep tab transitions */
         .sleep-tab.bouncy-enter {
-            animation: sleepTabBounce 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+            animation: sleepTabBounce 0.5s var(--ease-spring);
         }
 
         @keyframes sleepTabBounce {
@@ -1213,11 +1205,11 @@
 
         /* Bouncy slide animation for sleep panels */
         .sleep-panel.bouncy-left {
-            animation: sleepPanelSlideLeft 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+            animation: sleepPanelSlideLeft 0.45s var(--ease-spring);
         }
 
         .sleep-panel.bouncy-right {
-            animation: sleepPanelSlideRight 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+            animation: sleepPanelSlideRight 0.45s var(--ease-spring);
         }
 
         @keyframes sleepPanelSlideLeft {
@@ -1476,7 +1468,7 @@
         }
 
         .sleep-debt-card .analytics-icon {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(139, 92, 246, 0.1));
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.15), rgb(var(--accent-rgb) / 0.1));
         }
 
         .trend-card .analytics-icon {
@@ -1504,12 +1496,12 @@
         .ai-overview-card {
             padding: var(--spacing-lg);
             margin: var(--spacing-lg) 0;
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.08), rgba(139, 92, 246, 0.04));
-            border: 1px solid rgba(99, 102, 241, 0.2);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.08), rgb(var(--accent-rgb) / 0.04));
+            border: 1px solid rgb(var(--accent-rgb) / 0.2);
         }
 
         [data-theme="light"] .ai-overview-card {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.06), rgba(139, 92, 246, 0.03));
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.06), rgb(var(--accent-rgb) / 0.03));
         }
 
         .ai-overview-header {
@@ -1625,7 +1617,7 @@
             transform: scaleY(0);
             transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1),
                         filter 0.25s ease, box-shadow 0.25s ease;
-            box-shadow: 0 0 10px var(--accent-glow);
+            box-shadow: none;
         }
 
         /* Empty-day bar (no recorded session) — subtle placeholder so the
@@ -1639,9 +1631,9 @@
         /* Today's session that is currently in-progress. */
         .graph-bar.is-active {
             background: linear-gradient(180deg,
-                rgba(124, 58, 237, 0.95) 0%,
-                rgba(168, 85, 247, 0.85) 100%);
-            box-shadow: 0 0 18px rgba(168, 85, 247, 0.55);
+                rgb(var(--accent-rgb) / 0.95) 0%,
+                rgb(var(--accent-rgb) / 0.85) 100%);
+            box-shadow: 0 0 18px rgb(var(--accent-rgb) / 0.55);
             animation: graphBarPulse 2.4s ease-in-out infinite;
         }
 
@@ -1653,7 +1645,7 @@
         .graph-bar-wrapper:hover .graph-bar,
         .graph-bar-wrapper.is-selected .graph-bar {
             filter: brightness(1.18) saturate(1.1);
-            box-shadow: 0 0 20px var(--accent-glow), 0 0 4px rgba(255,255,255,0.4);
+            box-shadow: 0 0 4px rgba(255,255,255,0.4);
         }
 
         .graph-bar-wrapper:focus-visible {
@@ -1684,7 +1676,7 @@
             padding: 10px 14px;
             border-radius: var(--radius-md);
             border: 1px solid var(--border-glass-strong);
-            box-shadow: 0 12px 36px rgba(0,0,0,0.45), 0 0 18px rgba(124,58,237,0.25);
+            box-shadow: 0 12px 36px rgba(0,0,0,0.45), 0 0 18px rgb(var(--accent-rgb) / 0.25);
             font-size: var(--font-size-xs);
             line-height: 1.45;
             white-space: nowrap;
@@ -1715,11 +1707,11 @@
         }
         .graph-tooltip .tt-active {
             margin-top: 4px;
-            color: #c4b5fd;
+            color: var(--accent-light);
             font-weight: 600;
-            font-size: 11px;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
+            font-size: 12px;
+            letter-spacing: 0;
+            text-transform: none;
         }
 
         /* Hours-axis guide lines behind the bars. Pure decoration; bars sit
@@ -1830,7 +1822,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transition: all 0.2s var(--ease-spring);
             -webkit-tap-highlight-color: transparent;
         }
 
@@ -1846,7 +1838,7 @@
 
         .log-action-btn.edit:hover {
             color: var(--accent);
-            background: rgba(99, 102, 241, 0.15);
+            background: rgb(var(--accent-rgb) / 0.15);
         }
 
         .log-action-btn.delete:hover {
@@ -1905,8 +1897,8 @@
             font-weight: 600;
             color: var(--text-secondary);
             margin-bottom: var(--spacing-sm);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            text-transform: none;
+            letter-spacing: 0;
         }
 
         .sleep-log-date-input {
@@ -1925,7 +1917,7 @@
         .sleep-log-date-input:focus {
             outline: none;
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+            box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.2);
         }
 
         [data-theme="light"] .sleep-log-date-input {
@@ -1968,8 +1960,8 @@
             justify-content: center;
             gap: var(--spacing-sm);
             padding: var(--spacing-md);
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(139, 92, 246, 0.06));
-            border: 1px solid rgba(99, 102, 241, 0.25);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.12), rgb(var(--accent-rgb) / 0.06));
+            border: 1px solid rgb(var(--accent-rgb) / 0.25);
             border-radius: var(--radius-lg);
             margin-top: var(--spacing-lg);
         }
@@ -2032,8 +2024,8 @@
             font-size: var(--font-size-xs);
             font-weight: 600;
             color: var(--text-tertiary);
-            text-transform: uppercase;
-            letter-spacing: 1px;
+            text-transform: none;
+            letter-spacing: 0;
             margin-bottom: var(--spacing-md);
             padding-left: var(--spacing-md);
         }
@@ -2107,8 +2099,8 @@
             font-size: var(--font-size-sm);
             font-weight: 600;
             color: var(--danger);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            text-transform: none;
+            letter-spacing: 0;
             margin-bottom: var(--spacing-xs);
             padding-left: var(--spacing-xs);
         }
@@ -2174,12 +2166,12 @@
         }
 
         .danger-btn-icon.reboot {
-            background: rgba(99, 102, 241, 0.1);
+            background: rgb(var(--accent-rgb) / 0.1);
             color: var(--accent);
         }
 
         .danger-btn:hover .danger-btn-icon.reboot {
-            background: rgba(99, 102, 241, 0.2);
+            background: rgb(var(--accent-rgb) / 0.2);
         }
 
         .danger-btn-icon.reset {
@@ -2320,7 +2312,7 @@
         }
 
         .day-pill.selected {
-            background: linear-gradient(135deg, var(--accent), #8b5cf6);
+            background: linear-gradient(135deg, var(--accent), var(--accent));
             border-color: transparent;
             color: white;
         }
@@ -2330,7 +2322,7 @@
             font-size: var(--font-size-3xl);
             font-weight: 700;
             font-variant-numeric: tabular-nums;
-            background: linear-gradient(135deg, var(--accent), #a855f7);
+            background: linear-gradient(135deg, var(--accent), var(--accent));
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
@@ -2352,8 +2344,8 @@
 
         .condition-pill.active,
         .action-pill.active {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(139, 92, 246, 0.15));
-            border-color: rgba(99, 102, 241, 0.3);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.2), rgb(var(--accent-rgb) / 0.15));
+            border-color: rgb(var(--accent-rgb) / 0.3);
             color: var(--accent);
         }
 
@@ -2392,7 +2384,7 @@
         .form-select:focus {
             outline: none;
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+            box-shadow: 0 0 0 3px rgb(var(--accent-rgb) / 0.15);
         }
 
         .form-input::placeholder {
@@ -2430,11 +2422,12 @@
         }
 
         .action-btn.active {
-            background: linear-gradient(135deg, rgba(99, 102, 241, 0.2), rgba(139, 92, 246, 0.15));
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.2), rgb(var(--accent-rgb) / 0.15));
             border-color: var(--accent);
             color: var(--accent);
         }
     </style>
+    <link rel="stylesheet" href="zaylo-ui.css?v=2.9.0">
 </head>
 
 <body>
@@ -2544,51 +2537,25 @@
                             </button>
                         </div>
                     </div>
+                    <p class="mode-hint" id="modeHint" aria-live="polite"></p>
                 </div>
                 
                 <!-- Presence Indicators Card -->
                 <div class="glass-card presence-card">
                     <div class="presence-row">
                         <div class="presence-item">
-                            <span class="presence-icon">🏃</span>
+                            <span class="presence-icon"><svg class="z-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
                             <div class="presence-info">
-                                <span class="presence-lbl">Motion Radar</span>
+                                <span class="presence-lbl">Movement</span>
                                 <span class="presence-val" id="motionValue">None</span>
                             </div>
                         </div>
                         <div class="presence-divider"></div>
                         <div class="presence-item">
-                            <span class="presence-icon">🧘</span>
+                            <span class="presence-icon"><svg class="z-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/></svg></span>
                             <div class="presence-info">
-                                <span class="presence-lbl">Static Presence</span>
+                                <span class="presence-lbl">Someone present</span>
                                 <span class="presence-val" id="stillValue">No</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Diagnostics Stats Card -->
-                <div class="glass-card stats-card">
-                    <div class="stats-grid">
-                        <div class="stat-box">
-                            <div class="stat-icon-wrapper">⚡</div>
-                            <div class="stat-info">
-                                <span class="stat-lbl">WiFi Signal</span>
-                                <span class="stat-num" id="statRSSI">--</span>
-                            </div>
-                        </div>
-                        <div class="stat-box">
-                            <div class="stat-icon-wrapper">🌙</div>
-                            <div class="stat-info">
-                                <span class="stat-lbl">Free Heap</span>
-                                <span class="stat-num" id="statHeap">--</span>
-                            </div>
-                        </div>
-                        <div class="stat-box">
-                            <div class="stat-icon-wrapper">🧘</div>
-                            <div class="stat-info">
-                                <span class="stat-lbl">Uptime</span>
-                                <span class="stat-num" id="statUptime">--</span>
                             </div>
                         </div>
                     </div>
@@ -2664,8 +2631,8 @@
                     <div class="glass-card settings-card">
                         <div class="settings-row" id="twtSetting">
                             <div class="settings-row-left">
-                                <span class="settings-row-label"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg> TWT WiFi 6</span>
-                                <span class="settings-row-sublabel">Target Wake Time power saving</span>
+                                <span class="settings-row-label"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg> Wi-Fi power saving</span>
+                                <span class="settings-row-sublabel">Lets the switch's Wi-Fi rest between check-ins (Wi-Fi 6 routers)</span>
                             </div>
                             <label class="toggle">
                                 <input type="checkbox" id="twtEnabled">
@@ -2687,11 +2654,11 @@
                         </div>
 
 
-                        <div class="settings-row" style="flex-direction: column; align-items: stretch;">
+                        <div class="settings-row" style="flex-direction: column; align-items: stretch">
                             <label for="entrySensSlider">Entry sensitivity <span id="entrySensValue">--</span></label>
                             <input id="entrySensSlider" type="range" min="0" max="100" step="1" disabled>
                         </div>
-                        <div class="settings-row" style="flex-direction: column; align-items: stretch;">
+                        <div class="settings-row" style="flex-direction: column; align-items: stretch">
                             <label for="radarRangeSlider">Detection range <span id="radarRangeValue">--</span></label>
                             <input id="radarRangeSlider" type="range" min="1" max="8" step="1" disabled>
                         </div>
@@ -2706,41 +2673,41 @@
                         </div>
 
                         <!-- Hold Sensitivity — Lights-On Detection Tuning -->
-                        <div class="settings-row" id="radarHoldSensitivitySetting" style="flex-direction: column; align-items: stretch; gap: var(--spacing-sm); cursor: default;">
-                            <div style="display: flex; align-items: center; justify-content: space-between;">
+                        <div class="settings-row" id="radarHoldSensitivitySetting" style="flex-direction: column; align-items: stretch; gap: var(--spacing-sm); cursor: default">
+                            <div style="display: flex; align-items: center; justify-content: space-between">
                                 <span class="settings-row-label"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/></svg> Hold Sensitivity</span>
-                                <span id="radarHoldSensitivityValue" style="font-weight: 600; color: var(--accent); font-size: var(--font-size-sm);">--</span>
+                                <span id="radarHoldSensitivityValue" style="font-weight: 600; color: var(--accent); font-size: var(--font-size-sm)">--</span>
                             </div>
-                            <div style="display: flex; gap: var(--spacing-sm); align-items: center;">
-                                <button class="btn btn-secondary" id="sensitivityBumpBtn" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 12px; font-size: var(--font-size-sm); font-weight: 600; border-radius: var(--radius-md); border: 1px solid var(--border-glass); background: var(--bg-glass-strong); color: var(--text-primary); cursor: pointer; transition: all 0.2s ease;">
+                            <div style="display: flex; gap: var(--spacing-sm); align-items: center">
+                                <button class="btn btn-secondary" id="sensitivityBumpBtn" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px 12px; font-size: var(--font-size-sm); font-weight: 600; border-radius: var(--radius-md); border: 1px solid var(--border-glass); background: var(--bg-glass-strong); color: var(--text-primary); cursor: pointer; transition: all 0.2s ease">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><line x1="2" y1="2" x2="22" y2="22"/><path d="M8.91 14a4.61 4.61 0 0 0-1.41-2.5C6.23 10.23 6 8.73 6 8a6 6 0 0 1 .84-3.06"/><path d="m12.83 5.17 .34-.34A6 6 0 0 1 18 8c0 .73-.23 2.23-1.5 3.5A4.61 4.61 0 0 0 15 14"/></svg>
                                     Lights didn't turn off?
                                 </button>
-                                <button class="btn" id="sensitivityResetBtn" style="padding: 10px 12px; font-size: var(--font-size-xs); font-weight: 500; border-radius: var(--radius-md); border: 1px solid var(--border-glass); background: transparent; color: var(--text-tertiary); cursor: pointer; transition: all 0.2s ease; white-space: nowrap;">
+                                <button class="btn" id="sensitivityResetBtn" style="padding: 10px 12px; font-size: var(--font-size-xs); font-weight: 500; border-radius: var(--radius-md); border: 1px solid var(--border-glass); background: transparent; color: var(--text-tertiary); cursor: pointer; transition: all 0.2s ease; white-space: nowrap">
                                     Reset
                                 </button>
                             </div>
-                            <div style="font-size: var(--font-size-xs); color: var(--text-tertiary); line-height: 1.4;">
+                            <div style="font-size: var(--font-size-xs); color: var(--text-tertiary); line-height: 1.4">
                                 Tap if lights stay on after you leave. Each tap makes detection stricter. Does not affect how lights turn on.
                             </div>
                             <!-- Advanced: Manual slider control -->
-                            <div id="holdSensAdvancedToggle" style="display: flex; align-items: center; gap: 4px; font-size: var(--font-size-xs); color: var(--text-tertiary); cursor: pointer; user-select: none; margin-top: 2px; opacity: 0.7; transition: opacity 0.2s;">
-                                <svg id="holdSensChevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.25s ease;"><polyline points="9 18 15 12 9 6"/></svg>
+                            <div id="holdSensAdvancedToggle" style="display: flex; align-items: center; gap: 4px; font-size: var(--font-size-xs); color: var(--text-tertiary); cursor: pointer; user-select: none; margin-top: 2px; opacity: 0.7; transition: opacity 0.2s">
+                                <svg id="holdSensChevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.25s ease"><polyline points="9 18 15 12 9 6"/></svg>
                                 Advanced
                             </div>
-                            <div id="holdSensAdvancedPanel" style="display: none; background: rgba(255,255,255,0.03); padding: 12px; border-radius: var(--radius-md); border: 1px solid rgba(255,255,255,0.06);">
+                            <div id="holdSensAdvancedPanel" style="display: none; background: rgba(255,255,255,0.03); padding: 12px; border-radius: var(--radius-md); border: 1px solid rgba(255,255,255,0.06)">
                                 <style>
-                                    #holdSensSlider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent, #6366f1); cursor: pointer; border: 2px solid rgba(255,255,255,0.25); }
-                                    #holdSensSlider::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--accent, #6366f1); cursor: pointer; border: 2px solid rgba(255,255,255,0.25); }
+                                    #holdSensSlider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent, var(--accent)); cursor: pointer; border: 2px solid rgba(255,255,255,0.25); }
+                                    #holdSensSlider::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--accent, var(--accent)); cursor: pointer; border: 2px solid rgba(255,255,255,0.25); }
                                 </style>
-                                <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: var(--font-size-xs); font-weight: 500;">
+                                <div style="display: flex; justify-content: space-between; margin-bottom: 8px; font-size: var(--font-size-xs); font-weight: 500">
                                     <span>Manual Control</span>
-                                    <span id="holdSensSliderValue" style="color: var(--accent); font-weight: 700;">50%</span>
+                                    <span id="holdSensSliderValue" style="color: var(--accent); font-weight: 700">50%</span>
                                 </div>
-                                <input type="range" id="holdSensSlider" min="0" max="100" value="50" step="5" style="-webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.12); outline: none; cursor: pointer;">
-                                <div style="display: flex; justify-content: space-between; font-size: 0.65em; opacity: 0.45; margin-top: 6px;">
+                                <input type="range" id="holdSensSlider" min="0" max="100" value="50" step="5" style="-webkit-appearance: none; appearance: none; width: 100%; height: 5px; border-radius: 3px; background: rgba(255,255,255,0.12); outline: none; cursor: pointer">
+                                <div style="display: flex; justify-content: space-between; font-size: 0.65em; opacity: 0.45; margin-top: 6px">
                                     <span>Strict (0%)</span>
-                                    <span style="color: var(--accent); opacity: 1; font-weight: 500;">Default (50%)</span>
+                                    <span style="color: var(--accent); opacity: 1; font-weight: 500">Default (50%)</span>
                                     <span>Relaxed (100%)</span>
                                 </div>
                             </div>
@@ -2853,23 +2820,6 @@
                     </div>
                 </div>
 
-                <div class="settings-group">
-                    <h3 class="settings-group-title">Appearance</h3>
-                    <div class="settings-list">
-                        <div class="setting-item" id="themeSetting">
-                            <div class="setting-left">
-                                <span class="setting-label">Dark Mode</span>
-                                <span class="setting-sublabel">Toggle light/dark theme</span>
-                            </div>
-                            <label class="toggle">
-                                <input type="checkbox" id="themeToggle">
-                                <div class="toggle-track">
-                                    <div class="toggle-thumb"></div>
-                                </div>
-                            </label>
-                        </div>
-                    </div>
-                </div>
                 <div class="settings-group">
                     <h3 class="settings-group-title">Device Info</h3>
                     <div class="glass-card settings-card">
@@ -2986,8 +2936,8 @@
                                 <svg viewBox="0 0 180 180">
                                     <defs>
                                         <linearGradient id="sleepGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                                            <stop offset="0%" style="stop-color:#6366f1" />
-                                            <stop offset="100%" style="stop-color:#8b5cf6" />
+                                            <stop offset="0%" style="stop-color:var(--accent)" />
+                                            <stop offset="100%" style="stop-color:var(--accent)" />
                                         </linearGradient>
                                     </defs>
                                     <circle class="sleep-ring-bg" cx="90" cy="90" r="80" />
@@ -3049,7 +2999,7 @@
                         <!-- Sleep Analytics Row -->
                         <div class="sleep-analytics-row">
                             <div class="analytics-card sleep-debt-card">
-                                <div class="analytics-icon" id="sleepDebtIcon">💤</div>
+                                <div class="analytics-icon" id="sleepDebtIcon"><svg class="z-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></div>
                                 <div class="analytics-content">
                                     <div class="analytics-value" id="sleepDebtValue">0h</div>
                                     <div class="analytics-label">Sleep Debt</div>
@@ -3074,8 +3024,8 @@
                         <!-- AI Overview Card -->
                         <div class="ai-overview-card glass-card">
                             <div class="ai-overview-header">
-                                <span class="ai-icon">✨</span>
-                                <span class="ai-title">AI Insights</span>
+                                <span class="ai-icon"><svg class="z-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/></svg></span>
+                                <span class="ai-title">Sleep insights</span>
                             </div>
                             <div class="ai-overview-content" id="aiOverviewContent">
                                 <p class="ai-feedback" id="aiFeedback">Tracking your sleep to provide personalized
@@ -3141,29 +3091,28 @@
         </main>
 
         <!-- Circular Floating Dock with Pill Selector -->
-        <nav class="floating-dock">
+        <nav class="floating-dock" aria-label="Device sections">
             <div class="dock-inner">
                 <div class="dock-pill" id="dockPill"></div>
-                <button class="dock-btn active" data-tab="controls" aria-label="Controls">
-                    <svg viewBox="0 0 24 24">
-                        <circle cx="12" cy="12" r="3" />
-                        <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" />
-                    </svg>
+                <button class="dock-btn active" data-tab="controls" type="button">
+                    <svg viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.9 1.2 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+                    <span class="dock-label">Controls</span>
                 </button>
-                <button class="dock-btn" data-tab="smart" aria-label="Smart">
-                    <svg viewBox="0 0 24 24">
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                    </svg>
+                <button class="dock-btn" data-tab="smart" type="button">
+                    <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+                    <span class="dock-label">Automation</span>
                 </button>
-                <button class="dock-btn" data-tab="settings" aria-label="Settings">
+                <button class="dock-btn" data-tab="settings" type="button">
                     <svg viewBox="0 0 24 24">
                         <path d="M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61 l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41 h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87 C2.62,9.08,2.66,9.34,2.86,9.49l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58 c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54 c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96 c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6 s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z" />
                     </svg>
+                    <span class="dock-label">Settings</span>
                 </button>
-                <button class="dock-btn" data-tab="sleep" aria-label="Sleep">
+                <button class="dock-btn" data-tab="sleep" type="button">
                     <svg viewBox="0 0 24 24">
                         <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
                     </svg>
+                    <span class="dock-label">Sleep</span>
                 </button>
             </div>
         </nav>
@@ -3175,22 +3124,22 @@
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics-compat.js" defer></script>
-    <script src="app.js?v=2.8.7" defer></script>
-    <script src="auth.js?v=2.8.7" defer></script>
-    <script src="state-store.js?v=2.8.7" defer></script>
-    <script src="device-service.js?v=2.8.7" defer></script>
-    <script src="home-service.js?v=2.8.7" defer></script>
-    <script src="runtime-config.js?v=2.8.7" defer></script>
-    <script src="mqtt.js?v=2.8.7" defer></script>
-    <script src="automation-engine.js?v=2.8.7" defer></script>
-    <script src="device.js?v=2.8.7" defer></script>
+    <script src="app.js?v=2.9.0" defer></script>
+    <script src="auth.js?v=2.9.0" defer></script>
+    <script src="state-store.js?v=2.9.0" defer></script>
+    <script src="device-service.js?v=2.9.0" defer></script>
+    <script src="home-service.js?v=2.9.0" defer></script>
+    <script src="runtime-config.js?v=2.9.0" defer></script>
+    <script src="mqtt.js?v=2.9.0" defer></script>
+    <script src="automation-engine.js?v=2.9.0" defer></script>
+    <script src="device.js?v=2.9.0" defer></script>
 
     <!-- Loading Splash (referenced by device.js as #initialLoader) -->
-    <div id="initialLoader" style="position:fixed;inset:0;background:var(--bg-primary);z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity 0.35s ease,visibility 0.35s ease;">
-        <div style="width:30px;height:30px;border-radius:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 20px rgba(124,58,237,0.35);animation:pulse 2s ease-in-out infinite;overflow:hidden;">
-            <img src="icon-splash.png" alt="Zaylo" style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit;">
+    <div id="initialLoader" style="position:fixed;inset:0;background:var(--bg-primary);z-index:10000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;transition:opacity 0.35s ease,visibility 0.35s ease">
+        <div style="width:30px;height:30px;border-radius:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 20px rgb(var(--accent-rgb) / 0.35);animation:pulse 2s ease-in-out infinite;overflow:hidden">
+            <img src="icon-splash.png" alt="Zaylo" style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit">
         </div>
-        <div style="font-size:13px;font-weight:600;color:var(--text-tertiary);letter-spacing:1px;text-transform:uppercase;">
+        <div style="font-size:13px;font-weight:600;color:var(--text-tertiary);letter-spacing: 0;text-transform:none">
             Loading</div>
     </div>
 

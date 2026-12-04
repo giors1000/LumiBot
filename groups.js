@@ -42,12 +42,12 @@
     sunrise: ['rgba(251,191,36,0.18)', '#fbbf24', 'rgba(251,191,36,0.3)'],
     sun: ['rgba(251,191,36,0.18)', '#fbbf24', 'rgba(251,191,36,0.3)'],
     sunset: ['rgba(249,115,22,0.18)', '#fb923c', 'rgba(249,115,22,0.3)'],
-    moon: ['rgba(129,140,248,0.18)', '#a5b4fc', 'rgba(129,140,248,0.3)'],
+    moon: ['rgb(var(--accent-rgb) / 0.18)', 'var(--accent-light)', 'rgb(var(--accent-rgb) / 0.3)'],
     film: ['rgba(236,72,153,0.16)', '#f472b6', 'rgba(236,72,153,0.3)'],
-    book: ['rgba(45,212,191,0.16)', '#5eead4', 'rgba(20,184,166,0.3)'],
+    book: ['rgb(var(--accent-rgb) / 0.16)', 'var(--accent-light)', 'rgb(var(--accent-rgb) / 0.3)'],
     coffee: ['rgba(180,120,80,0.18)', '#d9a066', 'rgba(180,120,80,0.3)'],
     leaf: ['rgba(34,197,94,0.16)', '#4ade80', 'rgba(34,197,94,0.3)'],
-    default: ['rgba(124,58,237,0.16)', '#a78bfa', 'rgba(124,58,237,0.3)']
+    default: ['rgb(var(--accent-rgb) / 0.16)', 'var(--accent-light)', 'rgb(var(--accent-rgb) / 0.3)']
   };
   function scenePalette(icon) { return SCENE_PALETTE[icon] || SCENE_PALETTE.default; }
 
@@ -71,7 +71,7 @@
     },
     night: {
       label: 'Night Lock', rule: 'nightLock', icon: 'moon',
-      color: ['rgba(129,140,248,0.16)', '#a5b4fc', 'rgba(129,140,248,0.28)'],
+      color: ['rgb(var(--accent-rgb) / 0.16)', 'var(--accent-light)', 'rgb(var(--accent-rgb) / 0.28)'],
       defaults: { time: '22:00', days: [true, true, true, true, true, true, true], target: 0 },
       summary: c => `${c.time} · ${daysLabel(c.days)}`,
       blurb: 'Closes for privacy every night at your chosen bedtime.'

@@ -1584,6 +1584,16 @@ function switchTab(tabName) {
     updateDockPill(true);
 }
 
+// Dock slots are sized in CSS (labelled tabs); measure instead of assuming 52px.
+function measureDockSlot() {
+    const btn = document.querySelector('.dock-btn');
+    const w = btn ? btn.getBoundingClientRect().width : 0;
+    const slot = w > 0 ? w : 52;
+    if (typeof pillDragState !== 'undefined') pillDragState.buttonWidth = slot;
+    return slot;
+}
+window.addEventListener('resize', () => { if (typeof updateDockPill === 'function') updateDockPill(false); });
+
 function updateDockPill(animate = true) {
     const pill = document.getElementById('dockPill');
     const activeBtn = document.querySelector('.dock-btn.active');
@@ -1593,7 +1603,7 @@ function updateDockPill(animate = true) {
     const buttons = Array.from(document.querySelectorAll('.dock-btn'));
     const index = buttons.indexOf(activeBtn);
 
-    const targetX = index * 52;
+    const targetX = index * measureDockSlot();
 
     if (animate) {
         pill.style.transition = '';
@@ -1642,6 +1652,7 @@ function setupDraggablePill() {
 function handlePillDragStart(e) {
     const pill = document.getElementById('dockPill');
     if (!pill) return;
+    measureDockSlot();
 
     e.preventDefault();
     e.stopPropagation();
@@ -2159,7 +2170,7 @@ function updateSliderGradient(value) {
     if (!slider) return;
     const pct = value;
     // Premium fill: teal gradient on the filled portion, subtle dark track after.
-    slider.style.background = `linear-gradient(90deg, #2dd4bf 0%, #14b8a6 ${pct}%, rgba(255,255,255,0.07) ${pct}%, rgba(255,255,255,0.07) 100%)`;
+    slider.style.background = `linear-gradient(90deg, var(--accent-light) 0%, var(--accent) ${pct}%, rgba(255,255,255,0.07) ${pct}%, rgba(255,255,255,0.07) 100%)`;
 }
 
 // ============================================
@@ -2322,7 +2333,7 @@ function showSunsetConfigModal() {
                 <div class="sunset-location-body" id="sunsetLocBody" style="display:none;">
                     <div style="display:flex; gap:8px; margin-bottom:10px;">
                         <input type="text" id="sunsetLocInput" placeholder="e.g. London or SW1A 1AA" value="" style="flex:1; padding:10px 12px; background:var(--bg-glass); border:1px solid var(--border-glass); border-radius:10px; color:var(--text-primary); font-size:13px; font-family:var(--font-family);">
-                        <button id="sunsetLocSetBtn" type="button" style="padding:0 14px; border-radius:10px; border:none; background:linear-gradient(135deg,#a855f7,#7c3aed); color:#fff; font-size:13px; font-weight:700; cursor:pointer; transition:all 0.2s ease; font-family:var(--font-family);">Set</button>
+                        <button id="sunsetLocSetBtn" type="button" style="padding:0 14px; border-radius:10px; border:none; background:linear-gradient(135deg,var(--accent),var(--accent)); color:#fff; font-size:13px; font-weight:700; cursor:pointer; transition:all 0.2s ease; font-family:var(--font-family);">Set</button>
                     </div>
                     <div style="display:flex; gap:8px;">
                         <button id="sunsetLocGpsBtn" type="button" style="flex:1; padding:10px; border-radius:10px; border:1px solid var(--border-glass); background:var(--bg-glass); color:var(--text-secondary); font-size:12px; font-weight:600; cursor:pointer; transition:all 0.2s ease; display:flex; align-items:center; justify-content:center; gap:6px; font-family:var(--font-family);">
@@ -3286,7 +3297,7 @@ function showTempConfigModal() {
             </div>
             <input type="number" id="tempThresholdInput" value="${_toDisp(defaultTemp)}" class="modal-input" placeholder="Threshold ${_unit}">
 
-            <div style="margin-top:10px; padding:10px; border-radius:10px; background:rgba(99,102,241,0.08); border:1px solid rgba(99,102,241,0.15);">
+            <div style="margin-top:10px; padding:10px; border-radius:10px; background:rgb(var(--accent-rgb) / 0.08); border:1px solid rgb(var(--accent-rgb) / 0.15);">
                 <p style="color:var(--accent); font-size:11px; line-height:1.4; margin:0; display:flex; align-items:flex-start; gap:6px;">
                     <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0; margin-top:1px;"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
                     <span>Uses the live <strong>outdoor temperature</strong> from the OpenWeatherMap feed for your location — not an on-device sensor.</span>
@@ -4192,7 +4203,7 @@ function setupSettings() {
                         <div class="tz-option ${currentTz === tz.id ? 'active' : ''}" 
                              data-tz="${tz.id}"
                              style="padding: 12px 16px; border-radius: var(--radius-md); 
-                                    background: ${currentTz === tz.id ? 'rgba(20, 184, 166, 0.15)' : 'var(--bg-glass)'};
+                                    background: ${currentTz === tz.id ? 'rgb(var(--accent-rgb) / 0.15)' : 'var(--bg-glass)'};
                                     border: 1px solid ${currentTz === tz.id ? 'var(--accent)' : 'var(--border-glass)'};
                                     color: ${currentTz === tz.id ? 'var(--text-primary)' : 'var(--text-secondary)'};
                                     cursor: pointer; transition: all 0.2s ease; display: flex; justify-content: space-between; align-items: center;">
@@ -4236,7 +4247,7 @@ function setupSettings() {
                     selectedTz = opt.dataset.tz;
                     options.forEach(o => {
                         const isSelected = o === opt;
-                        o.style.background = isSelected ? 'rgba(20, 184, 166, 0.15)' : 'var(--bg-glass)';
+                        o.style.background = isSelected ? 'rgb(var(--accent-rgb) / 0.15)' : 'var(--bg-glass)';
                         o.style.borderColor = isSelected ? 'var(--accent)' : 'var(--border-glass)';
                         o.style.color = isSelected ? 'var(--text-primary)' : 'var(--text-secondary)';
                         o.querySelector('span').style.fontWeight = isSelected ? '600' : '500';
@@ -4324,7 +4335,7 @@ function setupSettings() {
                 <div id="wifiModalBody" class="wifi-modal-body">
                     
                     <div style="display: flex; flex-direction: column; gap: 6px;">
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.05em;">SSID (Network Name)</label>
+                        <label style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform:none; letter-spacing:0;">SSID (Network Name)</label>
                         <div style="display: flex; gap: 8px; position: relative;">
                             <input type="text" id="wifiSSIDInput" placeholder="Enter network name" class="modal-input" style="flex: 1; padding-right: 40px;" maxlength="32">
                             <button id="scanWiFiBtn" aria-label="Scan for Wi-Fi networks" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--blind-accent); cursor: pointer; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; transition: all 0.2s ease;" title="Scan Networks">
@@ -4345,7 +4356,7 @@ function setupSettings() {
                     </div>
 
                     <div style="display: flex; flex-direction: column; gap: 6px;">
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.05em;">Wi-Fi Password</label>
+                        <label style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform:none; letter-spacing:0;">Wi-Fi Password</label>
                         <div style="display: flex; gap: 8px; position: relative;">
                             <input type="password" id="wifiPasswordInput" placeholder="Enter password (minimum 8 characters)" class="modal-input" style="flex: 1; padding-right: 40px;" maxlength="64">
                             <button id="toggleWifiPasswordBtn" aria-label="Show or hide password" style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; color: var(--text-tertiary); cursor: pointer; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; transition: all 0.2s ease;">
@@ -4545,7 +4556,7 @@ function setupSettings() {
                 if (['success', 'connected', 'ok'].includes(String(data.status || '').toLowerCase()) || data.ok === true) {
                     body.innerHTML = `
                         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; gap: 20px; text-align: center;">
-                            <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(16, 185, 129, 0.15); border: 2px solid #10b981; display: flex; align-items: center; justify-content: center; font-size: 32px; box-shadow: 0 0 20px rgba(16, 185, 129, 0.4); animation: scaleUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);">
+                            <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(16, 185, 129, 0.15); border: 2px solid #10b981; display: flex; align-items: center; justify-content: center; font-size: 32px; box-shadow:0 0 20px rgba(16, 185, 129, 0.4); animation: scaleUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);">
                                 ✓
                             </div>
                             <div style="display: flex; flex-direction: column; gap: 6px;">
@@ -4565,7 +4576,7 @@ function setupSettings() {
                 } else {
                     body.innerHTML = `
                         <div style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px; gap: 20px; text-align: center;">
-                            <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(239, 68, 68, 0.15); border: 2px solid #ef4444; display: flex; align-items: center; justify-content: center; font-size: 32px; box-shadow: 0 0 20px rgba(239, 68, 68, 0.4); animation: scaleUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);">
+                            <div style="width: 60px; height: 60px; border-radius: 50%; background: rgba(239, 68, 68, 0.15); border: 2px solid #ef4444; display: flex; align-items: center; justify-content: center; font-size: 32px; box-shadow:0 0 20px rgba(239, 68, 68, 0.4); animation: scaleUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);">
                                 ✗
                             </div>
                             <div style="display: flex; flex-direction: column; gap: 6px;">
@@ -5047,7 +5058,7 @@ function setupSettings() {
         { value: 1000, label: 'Quiet', desc: 'Softest and quietest travel', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2"/><path d="M9.6 4.6A2 2 0 1 1 11 8H2"/><path d="M12.6 19.4A2 2 0 1 0 14 16H2"/></svg>', bars: [3, 3, 3, 3], activeBarsCount: 1, gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)', glow: 'rgba(16, 185, 129, 0.35)' },
         { value: 2000, label: 'Balanced', desc: 'Best everyday speed', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>', bars: [3, 6, 3, 3], activeBarsCount: 2, gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)', glow: 'rgba(59, 130, 246, 0.35)' },
         { value: 3600, label: 'Quick', desc: 'Faster daily movement', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>', bars: [3, 6, 9, 3], activeBarsCount: 3, gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)', glow: 'rgba(245, 158, 11, 0.35)' },
-        { value: 5000, label: 'Very fast', desc: 'Fastest supported travel', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>', bars: [3, 6, 9, 12], activeBarsCount: 4, gradient: 'linear-gradient(135deg, #7c3aed 0%, #ec4899 100%)', glow: 'rgba(124, 58, 237, 0.4)' }
+        { value: 5000, label: 'Very fast', desc: 'Fastest supported travel', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>', bars: [3, 6, 9, 12], activeBarsCount: 4, gradient: 'linear-gradient(135deg, var(--accent) 0%, #ec4899 100%)', glow: 'rgb(var(--accent-rgb) / 0.4)' }
     ];
 
     // Stepper Opening Speed Setting
@@ -5073,7 +5084,7 @@ function setupSettings() {
         descPara: 'Choose how long the motor holds after reaching its target. Longer hold can help heavier blinds stay put.',
         presets: [
             { value: 500, label: 'Eco', desc: 'Releases instantly, saves power', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6"/></svg>', gradient: 'linear-gradient(135deg, #0891b2 0%, #06b6d4 100%)', glow: 'rgba(6, 182, 212, 0.35)' },
-            { value: 3000, label: 'Standard', desc: 'Holds to prevent drift', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>', gradient: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)', glow: 'rgba(99, 102, 241, 0.35)' },
+            { value: 3000, label: 'Standard', desc: 'Holds to prevent drift', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg>', gradient: 'linear-gradient(135deg, var(--accent) 0%, var(--accent) 100%)', glow: 'rgb(var(--accent-rgb) / 0.35)' },
             { value: 10000, label: 'Strong hold', desc: 'Longest hold after moving', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>', gradient: 'linear-gradient(135deg, #db2777 0%, #ec4899 100%)', glow: 'rgba(236, 72, 153, 0.4)' }
         ]
     }));
@@ -5087,7 +5098,7 @@ function setupSettings() {
             { value: 0, label: 'Off', desc: 'No reverse move', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>', gradient: 'linear-gradient(135deg, #dc2626 0%, #ef4444 100%)', glow: 'rgba(239, 68, 68, 0.35)' },
             { value: 64, label: 'Light', desc: 'Small tension release', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 8 22 12 18 16"/><polyline points="6 8 2 12 6 16"/><line x1="2" x2="22" y1="12" y2="12"/></svg>', gradient: 'linear-gradient(135deg, #4b5563 0%, #6b7280 100%)', glow: 'rgba(107, 114, 128, 0.35)' },
             { value: 128, label: 'Balanced', desc: 'Recommended relief', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>', gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)', glow: 'rgba(59, 130, 246, 0.35)' },
-            { value: 256, label: 'Maximum', desc: 'Most tension release', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>', gradient: 'linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)', glow: 'rgba(139, 92, 246, 0.4)' }
+            { value: 256, label: 'Maximum', desc: 'Most tension release', icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>', gradient: 'linear-gradient(135deg, var(--accent) 0%, var(--accent) 100%)', glow: 'rgb(var(--accent-rgb) / 0.4)' }
         ]
     }));
 
@@ -5216,7 +5227,7 @@ function showTwtDiagnosticModal() {
                 border-radius: 12px; cursor: pointer; display: flex;
                 align-items: center; justify-content: center; gap: 8px;
                 font-family: var(--font-family); transition: all 0.3s ease;
-                box-shadow: 0 4px 12px var(--blind-accent-glow);
+                box-shadow: none;
             ">Begin Compatibility Test</button>
         `,
         actions: [
@@ -6539,9 +6550,9 @@ const ConfigSync = {
             pill.style.border = '1px solid rgba(245,158,11,0.4)';
             pill.textContent = '⚠ Settings pending — will sync when online';
         } else { // syncing
-            pill.style.background = 'rgba(45,212,191,0.13)';
-            pill.style.color = '#2dd4bf';
-            pill.style.border = '1px solid rgba(45,212,191,0.35)';
+            pill.style.background = 'rgb(var(--accent-rgb) / 0.13)';
+            pill.style.color = 'var(--accent-light)';
+            pill.style.border = '1px solid rgb(var(--accent-rgb) / 0.35)';
             pill.textContent = '⟳ Syncing settings…';
         }
     }
@@ -7162,7 +7173,7 @@ function updateUpcomingAutomations() {
         entries.push({ icon: '\ud83c\udf05', label: 'Morning Open', when: nextPerDay(cfg.morningDays, cfg.morningTime || '07:00'), detail: 'Gradually opens', accent: '#fbbf24' });
     }
     if (rules.nightLock) {
-        entries.push({ icon: '\ud83c\udf19', label: 'Night Lock', when: nextPerDay(cfg.nightDays, cfg.nightTime || '22:00'), detail: 'Closes for the night', accent: '#a5b4fc' });
+        entries.push({ icon: '\ud83c\udf19', label: 'Night Lock', when: nextPerDay(cfg.nightDays, cfg.nightTime || '22:00'), detail: 'Closes for the night', accent: 'var(--accent-light)' });
     }
     if (rules.sunset) {
         // Sunset time arrives from the device as minutes-of-day (or epoch seconds);

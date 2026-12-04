@@ -19,8 +19,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
-    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f3f3f5" media="(prefers-color-scheme: light)">
     <meta name="color-scheme" content="dark light">
     <meta name="format-detection" content="telephone=no">
     <meta name="mobile-web-app-capable" content="yes">
@@ -33,10 +33,10 @@
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
 
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=2.8.7">
+    <link rel="stylesheet" href="styles.css?v=2.9.0">
 
     <style>
         /* ============================================
@@ -44,16 +44,7 @@
            ============================================ */
 
         /* Teal accent overrides for blind devices */
-        :root {
-            --blind-accent: #14b8a6;
-            --blind-accent-light: #2dd4bf;
-            --blind-accent-dark: #0d9488;
-            --blind-accent-vibrant: #5eead4;
-            --blind-accent-glow: rgba(20, 184, 166, 0.45);
-            --blind-accent-glow-strong: rgba(20, 184, 166, 0.65);
-            --blind-accent-gradient: linear-gradient(135deg, #0d9488 0%, #14b8a6 50%, #2dd4bf 100%);
-            --blind-accent-gradient-subtle: linear-gradient(135deg, rgba(20, 184, 166, 0.2), rgba(45, 212, 191, 0.1));
-        }
+        /* accent comes from the shared Zaylo tokens */
 
         .device-page {
             position: fixed;
@@ -93,7 +84,7 @@
             height: 45vw;
             min-width: 400px;
             min-height: 400px;
-            background: radial-gradient(circle at 30% 30%, rgba(20, 184, 166, 0.45) 0%, rgba(13, 148, 136, 0.15) 35%, transparent 70%);
+            background: radial-gradient(circle at 30% 30%, rgb(var(--accent-rgb) / 0.45) 0%, rgb(var(--accent-rgb) / 0.15) 35%, transparent 70%);
             top: -10%;
             right: -15%;
             animation: ambientFloat1 25s ease-in-out infinite alternate;
@@ -104,7 +95,7 @@
             height: 35vw;
             min-width: 300px;
             min-height: 300px;
-            background: radial-gradient(circle at 70% 70%, rgba(45, 212, 191, 0.35) 0%, rgba(20, 184, 166, 0.12) 40%, transparent 70%);
+            background: radial-gradient(circle at 70% 70%, rgb(var(--accent-rgb) / 0.35) 0%, rgb(var(--accent-rgb) / 0.12) 40%, transparent 70%);
             bottom: -15%;
             left: -15%;
             animation: ambientFloat2 28s ease-in-out infinite alternate-reverse;
@@ -115,7 +106,7 @@
             height: 25vw;
             min-width: 200px;
             min-height: 200px;
-            background: radial-gradient(circle at 50% 50%, rgba(94, 234, 212, 0.3) 0%, rgba(45, 212, 191, 0.1) 40%, transparent 70%);
+            background: radial-gradient(circle at 50% 50%, rgb(var(--accent-rgb) / 0.3) 0%, rgb(var(--accent-rgb) / 0.1) 40%, transparent 70%);
             top: 40%;
             left: 30%;
             animation: ambientFloat3 22s ease-in-out infinite alternate;
@@ -221,8 +212,6 @@
         .floating-squircle {
             pointer-events: auto;
             background: var(--bg-glass-strong);
-            backdrop-filter: blur(20px) saturate(180%);
-            -webkit-backdrop-filter: blur(20px) saturate(180%);
             border: 1px solid var(--border-glass);
             border-radius: 13px;
             padding: 0 14px;
@@ -317,7 +306,7 @@
 
         .status-dot.online {
             background: var(--success);
-            box-shadow: 0 0 8px var(--success-glow);
+            box-shadow: none;
         }
 
         .status-dot.checking {
@@ -389,11 +378,9 @@
             border: 3px solid var(--border-glass-strong);
             border-radius: var(--radius-xl);
             background: var(--bg-glass);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
             overflow: hidden;
             box-shadow:
-                inset 0 0 40px rgba(20, 184, 166, 0.03),
+                inset 0 0 40px rgb(var(--accent-rgb) / 0.03),
                 0 8px 32px rgba(0, 0, 0, 0.3);
             transition: border-color 0.6s cubic-bezier(0.16, 1, 0.3, 1),
                 box-shadow 0.6s cubic-bezier(0.16, 1, 0.3, 1);
@@ -415,8 +402,7 @@
         .blinds-frame.open {
             border-color: var(--blind-accent);
             box-shadow:
-                inset 0 0 40px rgba(20, 184, 166, 0.08),
-                0 0 30px var(--blind-accent-glow),
+                inset 0 0 40px rgb(var(--accent-rgb) / 0.08),
                 0 8px 32px rgba(0, 0, 0, 0.3);
         }
 
@@ -862,8 +848,8 @@
             font-size: var(--font-size-2xs);
             font-weight: 700;
             color: var(--blind-accent);
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
+            text-transform: none;
+            letter-spacing: 0;
             margin-top: 6px;
             animation: fadeIn 0.5s ease 0.2s both;
         }
@@ -889,13 +875,13 @@
 
         /* Position label — animated glow when blinds are moving */
         .position-label.is-moving {
-            background: linear-gradient(135deg, #5eead4 0%, #14b8a6 40%, #2dd4bf 60%, #5eead4 100%);
+            background: linear-gradient(135deg, var(--accent-light) 0%, var(--accent) 40%, var(--accent-light) 60%, var(--accent-light) 100%);
             background-size: 200% 200%;
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
             animation: movingGradient 1.5s ease-in-out infinite;
-            filter: drop-shadow(0 0 12px rgba(20, 184, 166, 0.4));
+            filter: drop-shadow(0 0 12px rgb(var(--accent-rgb) / 0.4));
         }
 
         @keyframes movingGradient {
@@ -914,8 +900,6 @@
         .type-selector {
             display: flex;
             background: var(--bg-glass);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
             border: 1px solid var(--border-glass);
             border-radius: var(--radius-lg);
             padding: 4px;
@@ -930,10 +914,10 @@
             height: calc(100% - 8px);
             background: var(--blind-accent-gradient);
             border-radius: calc(var(--radius-lg) - 2px);
-            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1),
+            transition: transform 0.4s var(--ease-spring),
                 width 0.3s cubic-bezier(0.16, 1, 0.3, 1);
             z-index: 0;
-            box-shadow: 0 2px 12px var(--blind-accent-glow);
+            box-shadow: none;
         }
 
         .type-btn {
@@ -949,8 +933,8 @@
             font-family: var(--font-family);
             font-size: clamp(9px, 2.2vw, 10px);
             font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
+            text-transform: none;
+            letter-spacing: 0;
             cursor: pointer;
             position: relative;
             z-index: 1;
@@ -991,8 +975,6 @@
             gap: 10px;
             padding: clamp(20px, 5vw, 28px) clamp(16px, 4vw, 20px);
             background: linear-gradient(145deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.01) 100%);
-            backdrop-filter: blur(24px) saturate(150%);
-            -webkit-backdrop-filter: blur(24px) saturate(150%);
             border: 1px solid var(--border-glass);
             border-top: 1px solid rgba(255, 255, 255, 0.1);
             border-bottom: 1px solid rgba(0, 0, 0, 0.2);
@@ -1033,9 +1015,9 @@
         }
 
         .blind-action-btn:hover {
-            border-color: rgba(20, 184, 166, 0.5);
+            border-color: rgb(var(--accent-rgb) / 0.5);
             transform: translateY(-4px);
-            box-shadow: 0 12px 30px rgba(20, 184, 166, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+            box-shadow: 0 12px 30px rgb(var(--accent-rgb) / 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.1);
         }
 
         .blind-action-btn:active {
@@ -1054,8 +1036,7 @@
             border-color: transparent;
             color: white;
             box-shadow:
-                0 4px 24px var(--blind-accent-glow),
-                0 0 40px rgba(20, 184, 166, 0.2), inset 0 2px 4px rgba(255, 255, 255, 0.2);
+                0 0 40px rgb(var(--accent-rgb) / 0.2), inset 0 2px 4px rgba(255, 255, 255, 0.2);
         }
 
         .blind-action-btn.active::before {
@@ -1080,8 +1061,8 @@
         .blind-action-label {
             font-size: clamp(13px, 3.5vw, 15px);
             font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
+            text-transform: none;
+            letter-spacing: 0;
             position: relative;
             z-index: 1;
         }
@@ -1202,10 +1183,10 @@
         }
 
         .blind-stop-hint {
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 700;
             opacity: 0.86;
-            text-transform: uppercase;
+            text-transform: none;
             letter-spacing: 0;
         }
 
@@ -1238,8 +1219,6 @@
 
         .slider-card {
             background: var(--bg-glass);
-            backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
             border: 1px solid var(--border-glass);
             border-radius: var(--radius-xl);
             padding: clamp(20px, 5vw, 28px);
@@ -1288,7 +1267,7 @@
             border: 4px solid var(--blind-accent);
             box-shadow:
                 0 4px 12px rgba(0, 0, 0, 0.25),
-                0 0 0 6px rgba(20, 184, 166, 0.15);
+                0 0 0 6px rgb(var(--accent-rgb) / 0.15);
             cursor: grab;
             transition: box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         }
@@ -1297,7 +1276,7 @@
             transform: scale(1.15);
             box-shadow:
                 0 6px 16px rgba(0, 0, 0, 0.3),
-                0 0 0 8px rgba(20, 184, 166, 0.25);
+                0 0 0 8px rgb(var(--accent-rgb) / 0.25);
         }
 
         .blind-slider::-webkit-slider-thumb:active {
@@ -1305,7 +1284,7 @@
             transform: scale(1.05);
             box-shadow:
                 0 2px 8px rgba(0, 0, 0, 0.2),
-                0 0 0 10px rgba(20, 184, 166, 0.35);
+                0 0 0 10px rgb(var(--accent-rgb) / 0.35);
         }
 
         .blind-slider::-moz-range-thumb {
@@ -1314,7 +1293,7 @@
             border-radius: 50%;
             background: white;
             border: 4px solid var(--blind-accent);
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25), 0 0 0 6px rgba(20, 184, 166, 0.15);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25), 0 0 0 6px rgb(var(--accent-rgb) / 0.15);
             cursor: pointer;
             transition: box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
         }
@@ -1357,7 +1336,7 @@
             background: var(--blind-accent-gradient);
             border-color: transparent;
             color: white;
-            box-shadow: 0 4px 16px var(--blind-accent-glow);
+            box-shadow: none;
         }
 
         .preset-icon {
@@ -1381,8 +1360,8 @@
         .preset-label {
             font-size: clamp(9px, 2vw, 10px);
             font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
+            text-transform: none;
+            letter-spacing: 0;
         }
 
         /* ============================================
@@ -1415,8 +1394,6 @@
         /* Smart Rule Card */
         .smart-rule-card {
             background: var(--bg-glass);
-            backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
             border: 1px solid var(--border-glass);
             border-top: 1px solid var(--border-top-highlight);
             border-radius: var(--radius-xl);
@@ -1468,8 +1445,8 @@
         }
 
         .smart-rule-card.active-rule {
-            border-color: rgba(20, 184, 166, 0.25);
-            box-shadow: 0 0 20px rgba(20, 184, 166, 0.08);
+            border-color: rgb(var(--accent-rgb) / 0.25);
+            box-shadow: 0 0 20px rgb(var(--accent-rgb) / 0.08);
         }
 
         .rule-icon-wrapper {
@@ -1496,8 +1473,8 @@
         }
 
         .rule-icon-wrapper.schedule {
-            background: linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(192, 132, 252, 0.08));
-            border: 1px solid rgba(168, 85, 247, 0.2);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.15), rgb(var(--accent-rgb) / 0.08));
+            border: 1px solid rgb(var(--accent-rgb) / 0.2);
         }
 
         .rule-icon-wrapper.temperature {
@@ -1506,8 +1483,8 @@
         }
 
         .rule-icon-wrapper.scene {
-            background: linear-gradient(135deg, rgba(20, 184, 166, 0.15), rgba(45, 212, 191, 0.08));
-            border: 1px solid rgba(20, 184, 166, 0.2);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.15), rgb(var(--accent-rgb) / 0.08));
+            border: 1px solid rgb(var(--accent-rgb) / 0.2);
         }
 
         .rule-content {
@@ -1569,7 +1546,7 @@
             height: 22px;
             background: white;
             border-radius: 50%;
-            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transition: transform 0.3s var(--ease-spring);
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
         }
 
@@ -1662,8 +1639,6 @@
         /* Connected Device Card */
         .linked-device-card {
             background: var(--bg-glass);
-            backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
             border: 1px solid var(--border-glass);
             border-radius: var(--radius-xl);
             padding: clamp(16px, 4vw, 20px);
@@ -1683,7 +1658,7 @@
             align-items: center;
             justify-content: center;
             font-size: 22px;
-            box-shadow: 0 4px 16px var(--accent-glow);
+            box-shadow: none;
         }
 
         .linked-device-info {
@@ -1736,16 +1711,14 @@
             font-size: var(--font-size-xs);
             font-weight: 600;
             color: var(--text-tertiary);
-            text-transform: uppercase;
-            letter-spacing: 1px;
+            text-transform: none;
+            letter-spacing: 0;
             margin-bottom: var(--spacing-md);
             padding-left: var(--spacing-md);
         }
 
         .settings-list {
             background: var(--bg-glass);
-            backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
             border: 1px solid var(--border-glass);
             border-top: 1px solid var(--border-top-highlight);
             border-radius: var(--radius-xl);
@@ -1845,10 +1818,10 @@
         }
 
         .theme-purple {
-            background: rgba(139, 92, 246, 0.12);
-            color: #a78bfa;
-            border-color: rgba(139, 92, 246, 0.2);
-            box-shadow: 0 0 12px rgba(139, 92, 246, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+            background: rgb(var(--accent-rgb) / 0.12);
+            color: var(--accent-light);
+            border-color: rgb(var(--accent-rgb) / 0.2);
+            box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.05);
         }
 
         .setting-label {
@@ -1908,13 +1881,13 @@
         .info-label {
             font-size: var(--font-size-2xs);
             color: var(--text-tertiary);
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
+            text-transform: none;
+            letter-spacing: 0;
         }
 
         .health-panel {
             padding: var(--spacing-md);
-            background: linear-gradient(135deg, rgba(20, 184, 166, 0.08), rgba(59, 130, 246, 0.05));
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.08), rgba(59, 130, 246, 0.05));
         }
 
         .health-score-row {
@@ -2021,10 +1994,10 @@
         }
 
         .health-metric-label {
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 800;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
+            letter-spacing: 0;
+            text-transform: none;
             color: var(--text-tertiary);
         }
 
@@ -2123,10 +2096,10 @@
             display: block;
             margin-top: 3px;
             color: var(--text-tertiary);
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 800;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
+            letter-spacing: 0;
+            text-transform: none;
         }
 
         .calibration-nudge-row {
@@ -2159,8 +2132,8 @@
 
         .calibration-nudge-btn:not(:disabled):hover {
             transform: translateY(-1px);
-            border-color: rgba(20, 184, 166, 0.38);
-            background: rgba(20, 184, 166, 0.1);
+            border-color: rgb(var(--accent-rgb) / 0.38);
+            background: rgb(var(--accent-rgb) / 0.1);
         }
 
         .calibration-nudge-btn:disabled {
@@ -2229,9 +2202,9 @@
             border-radius: 50%;
             top: 0;
             left: 0;
-            transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease, background 0.2s ease;
+            transition: transform 0.4s var(--ease-spring), box-shadow 0.2s ease, background 0.2s ease;
             z-index: 0;
-            box-shadow: 0 0 20px var(--blind-accent-glow);
+            box-shadow: none;
             pointer-events: auto;
             cursor: grab;
             touch-action: pan-x;
@@ -2249,12 +2222,12 @@
         }
 
         .dock-pill:hover {
-            box-shadow: 0 0 25px var(--blind-accent-glow-strong);
+            box-shadow: none;
         }
 
         .dock-pill.dragging {
             cursor: grabbing;
-            box-shadow: 0 0 30px var(--blind-accent-glow-strong), 0 4px 15px rgba(0, 0, 0, 0.2);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
         }
 
         .dock-btn {
@@ -2294,17 +2267,17 @@
 
         /* Light mode - override for better contrast */
         [data-theme="light"] .dock-pill {
-            background: rgba(20, 184, 166, 0.2);
-            box-shadow: 0 0 12px rgba(20, 184, 166, 0.3);
+            background: rgb(var(--accent-rgb) / 0.2);
+            box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.3);
         }
 
         [data-theme="light"] .dock-pill:hover {
-            box-shadow: 0 0 18px rgba(20, 184, 166, 0.4);
+            box-shadow: 0 0 18px rgb(var(--accent-rgb) / 0.4);
         }
 
         [data-theme="light"] .dock-pill.dragging {
-            background: rgba(20, 184, 166, 0.45);
-            box-shadow: 0 0 28px rgba(20, 184, 166, 0.55), 0 4px 15px rgba(0, 0, 0, 0.15);
+            background: rgb(var(--accent-rgb) / 0.45);
+            box-shadow: 0 0 28px rgb(var(--accent-rgb) / 0.55), 0 4px 15px rgba(0, 0, 0, 0.15);
         }
         
         [data-theme="light"] .dock-btn.active {
@@ -2342,8 +2315,8 @@
             font-size: var(--font-size-sm);
             font-weight: 600;
             color: var(--text-tertiary);
-            letter-spacing: 1px;
-            text-transform: uppercase;
+            letter-spacing: 0;
+            text-transform: none;
         }
 
         /* Danger zone */
@@ -2475,12 +2448,12 @@
 
         .jog-motor-btn:active {
             transform: scale(0.95) translateY(2px);
-            background: linear-gradient(145deg, var(--accent) 0%, #4f46e5 100%);
+            background: linear-gradient(145deg, var(--accent) 0%, var(--accent) 100%);
             color: white;
             box-shadow:
                 inset 4px 4px 10px rgba(0, 0, 0, 0.3),
                 inset -2px -2px 5px rgba(255, 255, 255, 0.1),
-                0 0 15px rgba(99, 102, 241, 0.4);
+                0 0 15px rgb(var(--accent-rgb) / 0.4);
         }
 
         .jog-motor-btn .jog-icon {
@@ -2500,8 +2473,8 @@
             font-size: 13px;
             font-weight: 600;
             color: var(--text-secondary);
-            text-transform: uppercase;
-            letter-spacing: 1px;
+            text-transform: none;
+            letter-spacing: 0;
             min-height: 20px;
         }
 
@@ -2677,11 +2650,11 @@
             padding: 2px 6px;
             border-radius: 999px;
             color: var(--blind-accent-light);
-            background: rgba(20, 184, 166, 0.1);
-            border: 1px solid rgba(20, 184, 166, 0.18);
-            font-size: 9px;
+            background: rgb(var(--accent-rgb) / 0.1);
+            border: 1px solid rgb(var(--accent-rgb) / 0.18);
+            font-size: 12px;
             font-weight: 700;
-            text-transform: uppercase;
+            text-transform: none;
         }
         .log-entry .log-time {
             flex-shrink: 0;
@@ -2710,15 +2683,15 @@
         }
         .timeline-day.today {
             border-color: var(--blind-accent);
-            box-shadow: 0 0 12px var(--blind-accent-glow);
+            box-shadow: none;
         }
         .timeline-day.disabled {
             opacity: 0.35;
         }
         .timeline-day-label {
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 700;
-            text-transform: uppercase;
+            text-transform: none;
             color: var(--text-tertiary);
             margin-bottom: 4px;
         }
@@ -2857,7 +2830,7 @@
             background: linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(244, 63, 94, 0.05) 60%, transparent 100%);
         }
         .sunlight-beams-container.night .sunlight-beam {
-            background: linear-gradient(135deg, rgba(165, 180, 252, 0.12) 0%, rgba(99, 102, 241, 0.02) 50%, transparent 100%);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.12) 0%, rgb(var(--accent-rgb) / 0.02) 50%, transparent 100%);
             filter: blur(16px);
         }
 
@@ -2892,12 +2865,12 @@
             border-radius: var(--radius-md);
             font-size: 11px;
             font-weight: 800;
-            box-shadow: 0 4px 16px var(--blind-accent-glow);
+            box-shadow: none;
             pointer-events: none;
             opacity: 0;
             z-index: 100;
             will-change: transform, opacity, left;
-            transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s var(--ease-spring);
         }
         .slider-tooltip::after {
             content: '';
@@ -2917,20 +2890,19 @@
         .blind-slider::-webkit-slider-thumb {
             box-shadow:
                 0 4px 12px rgba(0, 0, 0, 0.25),
-                0 0 0 0px rgba(20, 184, 166, 0);
+                0 0 0 0px rgb(var(--accent-rgb) / 0);
             transition: box-shadow 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
         }
         .blind-slider.active-drag::-webkit-slider-thumb {
             transform: scale(1.1);
             background-color: var(--blind-accent-vibrant);
             box-shadow:
-                0 6px 18px rgba(0, 0, 0, 0.3),
-                0 0 0 10px var(--blind-accent-glow);
+                0 6px 18px rgba(0, 0, 0, 0.3);
             animation: pulseHalo 2s ease-in-out infinite alternate;
         }
         @keyframes pulseHalo {
-            0% { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), 0 0 0 6px var(--blind-accent-glow); }
-            100% { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), 0 0 0 12px rgba(20, 184, 166, 0.15); }
+            0% { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+            100% { box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), 0 0 0 12px rgb(var(--accent-rgb) / 0.15); }
         }
 
         /* Premium Glass Card Double Borders */
@@ -2948,7 +2920,7 @@
             box-shadow: 
                 0 14px 40px 0 rgba(0, 0, 0, 0.4),
                 inset 0 1px 1px 0 rgba(255, 255, 255, 0.08);
-            border-color: rgba(20, 184, 166, 0.35);
+            border-color: rgb(var(--accent-rgb) / 0.35);
         }
 
         /* Dynamic active automation rule indicator */
@@ -2967,9 +2939,9 @@
             width: 4px;
         }
         .smart-rule-card.active-rule {
-            border-color: rgba(20, 184, 166, 0.3);
+            border-color: rgb(var(--accent-rgb) / 0.3);
             box-shadow: 
-                0 12px 30px rgba(20, 184, 166, 0.08),
+                0 12px 30px rgb(var(--accent-rgb) / 0.08),
                 inset 0 1px 1px rgba(255, 255, 255, 0.06);
         }
 
@@ -2982,10 +2954,10 @@
                 inset 0 1px 0 rgba(255, 255, 255, 0.05);
         }
         .dock-pill {
-            transition: transform 0.48s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.3s ease, background 0.3s ease;
+            transition: transform 0.48s var(--ease-spring), box-shadow 0.3s ease, background 0.3s ease;
         }
         .dock-btn svg {
-            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), color 0.25s ease;
+            transition: transform 0.4s var(--ease-spring), color 0.25s ease;
         }
         .dock-btn.active svg {
             transform: scale(1.18);
@@ -3062,7 +3034,7 @@
         .modal-choice-card.selected {
             border-color: transparent;
             color: white;
-            box-shadow: 0 8px 20px var(--card-selected-glow, var(--blind-accent-glow));
+            box-shadow: none;
         }
         .modal-choice-card.selected::before {
             opacity: 1;
@@ -3122,7 +3094,7 @@
             border: 1px solid rgba(255, 255, 255, 0.08);
             border-radius: 12px;
             padding: 10px 14px;
-            font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+            font-family: var(--font-mono);
             font-size: 11px;
             color: #10b981;
             height: 96px;
@@ -3226,7 +3198,7 @@
             box-shadow: 0 0 10px rgba(239, 68, 68, 0.3);
         }
         .twt-battery-progress-fill.twt {
-            background: linear-gradient(90deg, #10b981 0%, #14b8a6 100%);
+            background: linear-gradient(90deg, #10b981 0%, var(--accent) 100%);
             box-shadow: 0 0 12px rgba(16, 185, 129, 0.4);
         }
 
@@ -3310,14 +3282,13 @@
             border-radius: 28px;
             padding: 28px;
             box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55), 
-                        inset 0 1px 0 rgba(255, 255, 255, 0.1),
-                        0 0 35px var(--blind-accent-glow);
+                        inset 0 1px 0 rgba(255, 255, 255, 0.1);
             display: flex;
             flex-direction: column;
             transform: scale(0.92) translateY(40px);
             opacity: 0;
             filter: blur(5px);
-            transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), 
+            transition: transform 0.5s var(--ease-spring), 
                         opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
                         filter 0.4s cubic-bezier(0.16, 1, 0.3, 1);
             position: relative;
@@ -3340,7 +3311,7 @@
             gap: 2px;
         }
         .wiz-title {
-            font-family: 'Outfit', sans-serif;
+            font-family: var(--font-family);
             font-size: 19px;
             font-weight: 800;
             background: var(--blind-accent-gradient);
@@ -3349,11 +3320,11 @@
             letter-spacing: -0.015em;
         }
         .wiz-subtitle {
-            font-size: 11px;
+            font-size: 12px;
             color: var(--text-tertiary);
             font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.08em;
+            text-transform: none;
+            letter-spacing: 0;
         }
         .wiz-close-btn {
             width: 32px;
@@ -3416,7 +3387,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-family: 'Outfit', sans-serif;
+            font-family: var(--font-family);
             font-size: 13px;
             font-weight: 700;
             color: var(--text-tertiary);
@@ -3428,7 +3399,7 @@
             background: var(--bg-glass-strong);
             border-color: var(--blind-accent);
             color: var(--blind-accent-light);
-            box-shadow: 0 0 20px var(--blind-accent-glow);
+            box-shadow: none;
             transform: scale(1.1);
         }
         .wiz-step-node.completed {
@@ -3439,13 +3410,13 @@
         .wiz-step-label {
             position: absolute;
             top: 40px;
-            font-size: 9px;
+            font-size: 12px;
             font-weight: 700;
-            text-transform: uppercase;
+            text-transform: none;
             white-space: nowrap;
             color: var(--text-tertiary);
             transition: color 0.3s ease;
-            letter-spacing: 0.03em;
+            letter-spacing: 0;
         }
         .wiz-step-node.active .wiz-step-label {
             color: var(--blind-accent-light);
@@ -3465,7 +3436,7 @@
             transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .wiz-step-title {
-            font-family: 'Outfit', sans-serif;
+            font-family: var(--font-family);
             font-size: 15px;
             font-weight: 700;
             color: var(--text-primary);
@@ -3519,7 +3490,7 @@
             border-color: transparent;
             color: white;
             transform: translateY(1px) scale(0.97);
-            box-shadow: 0 4px 16px var(--blind-accent-glow);
+            box-shadow: none;
         }
         .wiz-jog-btn svg {
             transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
@@ -3539,7 +3510,7 @@
             width: 100%;
             padding: 16px;
             border-radius: 16px;
-            font-family: 'Outfit', sans-serif;
+            font-family: var(--font-family);
             font-weight: 700;
             font-size: 14px;
             display: flex;
@@ -3554,22 +3525,22 @@
         .wiz-action-btn.primary {
             background: var(--blind-accent-gradient);
             color: white;
-            box-shadow: 0 6px 20px var(--blind-accent-glow);
+            box-shadow: none;
         }
         .wiz-action-btn.primary:hover {
-            box-shadow: 0 8px 25px var(--blind-accent-glow-strong);
+            box-shadow: none;
             transform: translateY(-2px);
         }
         .wiz-action-btn.primary:active {
             transform: scale(0.98);
         }
         .wiz-action-btn.success {
-            background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);
+            background: linear-gradient(135deg, var(--accent-dark) 0%, var(--accent-dark) 100%);
             color: white;
-            box-shadow: 0 6px 20px rgba(13, 148, 136, 0.3);
+            box-shadow: 0 6px 20px rgb(var(--accent-rgb) / 0.3);
         }
         .wiz-action-btn.success:hover {
-            box-shadow: 0 8px 25px rgba(13, 148, 136, 0.45);
+            box-shadow: 0 8px 25px rgb(var(--accent-rgb) / 0.45);
             transform: translateY(-2px);
         }
         .wiz-action-btn.success:active {
@@ -3599,17 +3570,17 @@
             height: 6px;
             border-radius: 50%;
             background: var(--success);
-            box-shadow: 0 0 6px var(--success-glow);
+            box-shadow: none;
             flex-shrink: 0;
             animation: wizPulse 1.5s infinite alternate;
         }
         .wiz-terminal-dot.active {
             background: var(--blind-accent-light);
-            box-shadow: 0 0 6px var(--blind-accent-glow);
+            box-shadow: none;
         }
         .wiz-terminal-dot.error {
             background: var(--danger);
-            box-shadow: 0 0 6px var(--danger-glow);
+            box-shadow: none;
         }
         
         /* Verification Progress */
@@ -3664,8 +3635,6 @@
             border: 1px solid rgba(255, 255, 255, 0.10);
             border-radius: 26px;
             background: #0a0d15;
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
             box-shadow:
                 0 30px 56px -22px rgba(0, 0, 0, 0.78),
                 0 10px 22px rgba(0, 0, 0, 0.42),
@@ -3677,11 +3646,11 @@
         }
 
         .blinds-frame.open {
-            border-color: rgba(94, 234, 212, 0.42);
+            border-color: rgb(var(--accent-rgb) / 0.42);
             box-shadow:
                 0 30px 56px -22px rgba(0, 0, 0, 0.72),
-                0 0 0 1px rgba(20, 184, 166, 0.22),
-                0 0 38px -8px rgba(20, 184, 166, 0.42),
+                0 0 0 1px rgb(var(--accent-rgb) / 0.22),
+                0 0 38px -8px rgb(var(--accent-rgb) / 0.42),
                 inset 0 1px 0 rgba(255, 255, 255, 0.09);
         }
 
@@ -3833,7 +3802,7 @@
         /* ---- Calmer ambient glow ring behind the window ---- */
         .blinds-glow-ring {
             inset: -16px;
-            background: radial-gradient(ellipse at center, rgba(20, 184, 166, 0.32) 0%, transparent 62%);
+            background: radial-gradient(ellipse at center, rgb(var(--accent-rgb) / 0.32) 0%, transparent 62%);
             filter: blur(22px);
         }
 
@@ -3841,7 +3810,7 @@
         .position-label {
             font-weight: 800;
             letter-spacing: -0.02em;
-            filter: drop-shadow(0 6px 18px rgba(20, 184, 166, 0.18));
+            filter: drop-shadow(0 6px 18px rgb(var(--accent-rgb) / 0.18));
         }
 
         .position-sublabel {
@@ -3853,11 +3822,9 @@
         }
 
         .type-badge {
-            background: rgba(20, 184, 166, 0.08);
-            border-color: rgba(20, 184, 166, 0.22);
+            background: rgb(var(--accent-rgb) / 0.08);
+            border-color: rgb(var(--accent-rgb) / 0.22);
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
         }
 
         /* ---- OPEN / CLOSE action buttons: tactile & premium ---- */
@@ -3895,11 +3862,11 @@
         }
 
         .blind-action-btn.active {
-            background: linear-gradient(150deg, #0d9488 0%, #14b8a6 50%, #2dd4bf 100%);
+            background: linear-gradient(150deg, var(--accent-dark) 0%, var(--accent) 50%, var(--accent-light) 100%);
             border-color: transparent;
             box-shadow:
-                0 18px 36px -14px rgba(20, 184, 166, 0.65),
-                0 0 0 1px rgba(94, 234, 212, 0.25),
+                0 18px 36px -14px rgb(var(--accent-rgb) / 0.65),
+                0 0 0 1px rgb(var(--accent-rgb) / 0.25),
                 inset 0 1px 0 rgba(255, 255, 255, 0.32),
                 inset 0 -10px 24px -10px rgba(0, 0, 0, 0.25);
         }
@@ -3921,10 +3888,10 @@
 
         @media (hover: hover) {
             .blind-action-btn:not(.active):hover {
-                border-color: rgba(20, 184, 166, 0.4);
+                border-color: rgb(var(--accent-rgb) / 0.4);
                 transform: translateY(-3px);
                 box-shadow:
-                    0 16px 30px -14px rgba(20, 184, 166, 0.4),
+                    0 16px 30px -14px rgb(var(--accent-rgb) / 0.4),
                     inset 0 1px 0 rgba(255, 255, 255, 0.08);
             }
             .blind-action-btn:not(.active):hover .blind-action-icon {
@@ -3967,7 +3934,7 @@
             background: var(--blind-accent);
             box-shadow:
                 0 5px 14px rgba(0, 0, 0, 0.4),
-                0 0 0 5px rgba(20, 184, 166, 0.14);
+                0 0 0 5px rgb(var(--accent-rgb) / 0.14);
         }
 
         .blind-slider::-moz-range-thumb {
@@ -4010,7 +3977,6 @@
             border-color: transparent;
             color: #fff;
             box-shadow:
-                0 12px 24px -10px var(--blind-accent-glow),
                 inset 0 1px 0 rgba(255, 255, 255, 0.3);
         }
 
@@ -4037,7 +4003,7 @@
             font-size: var(--font-size-2xs);
             padding: 3px 10px;
             letter-spacing: 0.04em;
-            box-shadow: 0 4px 12px -4px var(--blind-accent-glow);
+            box-shadow: none;
         }
 
         /* ---- Rule cards ---- */
@@ -4079,10 +4045,10 @@
             box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 16px -6px rgba(251, 191, 36, 0.5);
         }
         .smart-rule-card[data-rule="nightLock"] .rule-icon-wrapper {
-            background: linear-gradient(140deg, rgba(129, 140, 248, 0.22), rgba(99, 102, 241, 0.07));
-            border-color: rgba(129, 140, 248, 0.32);
+            background: linear-gradient(140deg, rgb(var(--accent-rgb) / 0.22), rgb(var(--accent-rgb) / 0.07));
+            border-color: rgb(var(--accent-rgb) / 0.32);
             color: #c7d2fe;
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 16px -6px rgba(129, 140, 248, 0.5);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 16px -6px rgb(var(--accent-rgb) / 0.5);
         }
         .smart-rule-card[data-rule="temperature"] .rule-icon-wrapper {
             background: linear-gradient(140deg, rgba(248, 113, 113, 0.22), rgba(239, 68, 68, 0.07));
@@ -4140,10 +4106,10 @@
             box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.2);
         }
         .toggle input:checked + .toggle-track {
-            background: linear-gradient(135deg, #0d9488, #2dd4bf);
+            background: linear-gradient(135deg, var(--accent-dark), var(--accent-light));
             box-shadow:
                 inset 0 1px 2px rgba(0, 0, 0, 0.15),
-                0 0 14px -2px rgba(20, 184, 166, 0.5);
+                0 0 14px -2px rgb(var(--accent-rgb) / 0.5);
         }
         .toggle input:checked + .toggle-track .toggle-thumb {
             transform: translateX(20px);
@@ -4226,7 +4192,6 @@
             background: var(--blind-accent-gradient);
             border-radius: 14px;
             box-shadow:
-                0 6px 16px -4px var(--blind-accent-glow),
                 inset 0 1px 0 rgba(255, 255, 255, 0.28);
         }
 
@@ -4392,18 +4357,7 @@
         /* 1 ─ Remap the global accent → teal so the shared primary button,
               focus rings, glow aura and every var(--accent) usage inside
               modals match the blinds identity instead of clashing purple. */
-        :root {
-            --accent: #14b8a6;
-            --accent-light: #2dd4bf;
-            --accent-dark: #0d9488;
-            --accent-vibrant: #5eead4;
-            --accent-glow: rgba(20, 184, 166, 0.42);
-            --accent-glow-strong: rgba(20, 184, 166, 0.6);
-            --accent-gradient: linear-gradient(135deg, #0d9488 0%, #14b8a6 52%, #2dd4bf 100%);
-            --accent-gradient-vibrant: linear-gradient(135deg, #14b8a6 0%, #2dd4bf 50%, #5eead4 100%);
-            --accent-gradient-subtle: linear-gradient(135deg, rgba(20, 184, 166, 0.2), rgba(45, 212, 191, 0.1));
-            --accent-colored-shadow: 0 8px 32px rgba(20, 184, 166, 0.18), 0 4px 8px rgba(0, 0, 0, 0.2);
-        }
+        /* accent comes from the shared Zaylo tokens */
 
         /* 2 ─ The backdrop: deeper, calmer scrim */
         .modal-backdrop.active {
@@ -4417,7 +4371,7 @@
             margin: 0 auto;
             border-radius: 30px 30px 0 0;
             background:
-                radial-gradient(125% 70% at 50% 0%, rgba(20, 184, 166, 0.11) 0%, rgba(20, 184, 166, 0) 58%),
+                radial-gradient(125% 70% at 50% 0%, rgb(var(--accent-rgb) / 0.11) 0%, rgb(var(--accent-rgb) / 0) 58%),
                 linear-gradient(180deg, #15171f 0%, #0c0e14 62%, #090b10 100%);
             border: 1px solid rgba(255, 255, 255, 0.07);
             border-bottom: none;
@@ -4430,7 +4384,7 @@
         /* top sheen line, teal-tinted */
         .modal::before {
             height: 1px;
-            background: linear-gradient(90deg, transparent, rgba(94, 234, 212, 0.55), transparent);
+            background: linear-gradient(90deg, transparent, rgb(var(--accent-rgb) / 0.55), transparent);
             border-radius: 30px 30px 0 0;
             opacity: 0.75;
         }
@@ -4440,7 +4394,7 @@
             top: -26px;
             width: 72%;
             height: 52px;
-            background: radial-gradient(ellipse at center, rgba(20, 184, 166, 0.5), transparent 72%);
+            background: radial-gradient(ellipse at center, rgb(var(--accent-rgb) / 0.5), transparent 72%);
         }
 
         /* 4 ─ Grab handle */
@@ -4450,7 +4404,7 @@
             top: 11px;
             background-color: rgba(255, 255, 255, 0.16);
         }
-        .modal-handle:hover { background-color: rgba(94, 234, 212, 0.55); }
+        .modal-handle:hover { background-color: rgb(var(--accent-rgb) / 0.55); }
 
         /* 5 ─ Header: display title + squircle close */
         .modal-header {
@@ -4474,11 +4428,11 @@
         }
         @media (hover: hover) {
             .modal-close:hover {
-                background: rgba(20, 184, 166, 0.16);
-                border-color: rgba(20, 184, 166, 0.42);
+                background: rgb(var(--accent-rgb) / 0.16);
+                border-color: rgb(var(--accent-rgb) / 0.42);
                 color: #fff;
                 transform: scale(1.06) rotate(90deg);
-                box-shadow: 0 6px 18px -4px rgba(20, 184, 166, 0.4);
+                box-shadow: 0 6px 18px -4px rgb(var(--accent-rgb) / 0.4);
             }
         }
 
@@ -4496,9 +4450,9 @@
         }
         .modal-input:focus,
         .modal-select:focus {
-            background-color: rgba(20, 184, 166, 0.06);
+            background-color: rgb(var(--accent-rgb) / 0.06);
             border-color: var(--blind-accent);
-            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 4px rgba(20, 184, 166, 0.16);
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28), 0 0 0 4px rgb(var(--accent-rgb) / 0.16);
         }
         /* tint the native time / number spinners to match */
         .modal-input::-webkit-calendar-picker-indicator {
@@ -4513,11 +4467,11 @@
             font-size: 32px;
             letter-spacing: -0.02em;
             font-variant-numeric: tabular-nums;
-            background: linear-gradient(135deg, #5eead4 0%, #14b8a6 60%, #2dd4bf 100%);
+            background: linear-gradient(135deg, var(--accent-light) 0%, var(--accent) 60%, var(--accent-light) 100%);
             -webkit-background-clip: text;
             background-clip: text;
             -webkit-text-fill-color: transparent;
-            filter: drop-shadow(0 4px 14px rgba(20, 184, 166, 0.28));
+            filter: drop-shadow(0 4px 14px rgb(var(--accent-rgb) / 0.28));
         }
 
         /* 8 ─ Day pills: inset rail, teal selection */
@@ -4532,8 +4486,8 @@
             transition: all 0.25s var(--ease-out-expo);
         }
         .day-pill.selected {
-            background: linear-gradient(135deg, #0d9488 0%, #2dd4bf 100%);
-            box-shadow: 0 5px 14px -4px rgba(20, 184, 166, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+            background: linear-gradient(135deg, var(--accent-dark) 0%, var(--accent-light) 100%);
+            box-shadow: 0 5px 14px -4px rgb(var(--accent-rgb) / 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
         }
         .day-pill:active { transform: scale(0.9); }
 
@@ -4555,8 +4509,8 @@
         .modal-actions .btn-primary {
             background: var(--blind-accent-gradient);
             color: #fff;
-            box-shadow: 0 12px 30px -10px rgba(20, 184, 166, 0.7),
-                0 0 0 1px rgba(94, 234, 212, 0.22),
+            box-shadow: 0 12px 30px -10px rgb(var(--accent-rgb) / 0.7),
+                0 0 0 1px rgb(var(--accent-rgb) / 0.22),
                 inset 0 1px 0 rgba(255, 255, 255, 0.32);
         }
         .modal-actions .btn-secondary {
@@ -4568,8 +4522,8 @@
         @media (hover: hover) {
             .modal-actions .btn-primary:hover {
                 transform: translateY(-2px);
-                box-shadow: 0 16px 36px -10px rgba(20, 184, 166, 0.85),
-                    0 0 0 1px rgba(94, 234, 212, 0.3),
+                box-shadow: 0 16px 36px -10px rgb(var(--accent-rgb) / 0.85),
+                    0 0 0 1px rgb(var(--accent-rgb) / 0.3),
                     inset 0 1px 0 rgba(255, 255, 255, 0.36);
             }
             .modal-actions .btn-secondary:hover {
@@ -4606,7 +4560,7 @@
         /* 12 ─ Light-theme legibility for the re-themed sheet */
         [data-theme="light"] .modal {
             background:
-                radial-gradient(125% 70% at 50% 0%, rgba(20, 184, 166, 0.10) 0%, transparent 58%),
+                radial-gradient(125% 70% at 50% 0%, rgb(var(--accent-rgb) / 0.10) 0%, transparent 58%),
                 linear-gradient(180deg, #ffffff 0%, #f4f6fb 100%);
             border-color: rgba(15, 23, 42, 0.07);
             box-shadow: 0 -22px 60px -12px rgba(15, 23, 42, 0.22), 0 -1px 0 rgba(255, 255, 255, 0.9) inset;
@@ -4654,9 +4608,9 @@
             background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.026) 100%);
         }
         .smart-rule-card.active-rule {
-            background: linear-gradient(180deg, rgba(20, 184, 166, 0.075) 0%, rgba(20, 184, 166, 0.022) 100%);
-            border-color: rgba(20, 184, 166, 0.24) !important;
-            border-top-color: rgba(45, 212, 191, 0.3) !important;
+            background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.075) 0%, rgb(var(--accent-rgb) / 0.022) 100%);
+            border-color: rgb(var(--accent-rgb) / 0.24) !important;
+            border-top-color: rgb(var(--accent-rgb) / 0.3) !important;
             box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28) !important; /* no glowing halo */
         }
         .smart-rule-card.active-rule::before { width: 3px; }
@@ -4668,8 +4622,8 @@
                 box-shadow: 0 12px 24px -16px rgba(0, 0, 0, 0.75) !important; /* tight, directional */
             }
             .smart-rule-card.active-rule:hover {
-                border-color: rgba(20, 184, 166, 0.4) !important;
-                box-shadow: 0 12px 26px -16px rgba(20, 184, 166, 0.3) !important;
+                border-color: rgb(var(--accent-rgb) / 0.4) !important;
+                box-shadow: 0 12px 26px -16px rgb(var(--accent-rgb) / 0.3) !important;
             }
         }
 
@@ -4689,8 +4643,8 @@
             background: linear-gradient(180deg, #ffffff 0%, #f5f7fb 100%);
         }
         [data-theme="light"] .smart-rule-card.active-rule {
-            background: linear-gradient(180deg, rgba(20, 184, 166, 0.1) 0%, rgba(20, 184, 166, 0.035) 100%);
-            border-color: rgba(13, 148, 136, 0.32) !important;
+            background: linear-gradient(180deg, rgb(var(--accent-rgb) / 0.1) 0%, rgb(var(--accent-rgb) / 0.035) 100%);
+            border-color: rgb(var(--accent-rgb) / 0.32) !important;
         }
 
         /* ============================================================
@@ -4756,13 +4710,13 @@
             background: var(--blind-accent-gradient);
             color: #fff;
             box-shadow:
-                0 8px 18px -5px rgba(20, 184, 166, 0.6),
+                0 8px 18px -5px rgb(var(--accent-rgb) / 0.6),
                 inset 0 1px 0 rgba(255, 255, 255, 0.32);
         }
         @media (hover: hover) {
             .modal .modal-actions .btn-primary:hover {
                 transform: translateY(-1px);
-                box-shadow: 0 12px 24px -6px rgba(20, 184, 166, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+                box-shadow: 0 12px 24px -6px rgb(var(--accent-rgb) / 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.36);
             }
         }
 
@@ -4801,8 +4755,8 @@
         .modal-apply-all-btn svg { opacity: 0.8; flex-shrink: 0; }
         @media (hover: hover) {
             .modal-apply-all-btn:hover {
-                background: rgba(20, 184, 166, 0.09);
-                border-color: rgba(20, 184, 166, 0.32);
+                background: rgb(var(--accent-rgb) / 0.09);
+                border-color: rgb(var(--accent-rgb) / 0.32);
                 color: var(--blind-accent-light);
             }
         }
@@ -4832,8 +4786,8 @@
         }
         @media (hover: hover) {
             .modal-choice-card:not(.selected):hover {
-                border-color: rgba(20, 184, 166, 0.3);
-                background: rgba(20, 184, 166, 0.05);
+                border-color: rgb(var(--accent-rgb) / 0.3);
+                background: rgb(var(--accent-rgb) / 0.05);
                 transform: translateY(-2px);
             }
         }
@@ -4842,7 +4796,7 @@
         .modal-choice-card.selected {
             border-color: transparent !important;
             box-shadow:
-                0 12px 26px -8px rgba(20, 184, 166, 0.6),
+                0 12px 26px -8px rgb(var(--accent-rgb) / 0.6),
                 inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
         }
         .modal-choice-card.selected::before {
@@ -4869,7 +4823,7 @@
         /* Timezone option rows (Region & Timezone popup) */
         .tz-option { border-radius: 14px !important; }
         @media (hover: hover) {
-            .tz-option:hover { border-color: rgba(20, 184, 166, 0.32) !important; }
+            .tz-option:hover { border-color: rgb(var(--accent-rgb) / 0.32) !important; }
         }
         .tz-option:active { transform: scale(0.99); }
 
@@ -4918,7 +4872,7 @@
         .wifi-scan-title {
             font-weight: 800;
             color: var(--text-secondary);
-            text-transform: uppercase;
+            text-transform: none;
         }
         .wifi-scan-status {
             color: var(--text-tertiary);
@@ -5014,8 +4968,8 @@
             white-space: nowrap;
         }
         .wifi-network-wifi6-badge {
-            border-color: rgba(45, 212, 191, 0.4);
-            background: linear-gradient(135deg, #10b981 0%, #14b8a6 100%);
+            border-color: rgb(var(--accent-rgb) / 0.4);
+            background: linear-gradient(135deg, #10b981 0%, var(--accent) 100%);
             color: #fff;
             box-shadow: 0 2px 8px rgba(16, 185, 129, 0.22);
         }
@@ -5029,15 +4983,15 @@
         @media (hover: hover) {
             .wifi-network-item:hover {
                 transform: translateY(-1px);
-                border-color: rgba(45, 212, 191, 0.28);
-                background: rgba(20, 184, 166, 0.07);
-                box-shadow: 0 12px 24px -18px rgba(20, 184, 166, 0.5);
+                border-color: rgb(var(--accent-rgb) / 0.28);
+                background: rgb(var(--accent-rgb) / 0.07);
+                box-shadow: 0 12px 24px -18px rgb(var(--accent-rgb) / 0.5);
             }
         }
         .wifi-network-item.selected {
             border-color: var(--blind-accent);
-            background: rgba(20, 184, 166, 0.13);
-            box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.18), 0 10px 24px -18px rgba(20, 184, 166, 0.8);
+            background: rgb(var(--accent-rgb) / 0.13);
+            box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.18), 0 10px 24px -18px rgb(var(--accent-rgb) / 0.8);
         }
         .wifi-network-item:focus-visible {
             outline: 2px solid var(--blind-accent-light);
@@ -5058,8 +5012,8 @@
             border-color: rgba(15, 23, 42, 0.08);
         }
         [data-theme="light"] .wifi-network-item.selected {
-            background: rgba(20, 184, 166, 0.1);
-            border-color: rgba(13, 148, 136, 0.42);
+            background: rgb(var(--accent-rgb) / 0.1);
+            border-color: rgb(var(--accent-rgb) / 0.42);
         }
         @media (max-width: 430px) {
             .modal.wifi-connection-modal {
@@ -5183,12 +5137,12 @@
         .position-label {
             font-size: clamp(48px, 12.5vw, 66px);
             letter-spacing: -0.035em;
-            background: linear-gradient(105deg, #ccfbf1 0%, #5eead4 24%, #2dd4bf 46%, #14b8a6 60%, #2dd4bf 78%, #99f6e4 100%);
+            background: linear-gradient(105deg, var(--accent-soft) 0%, var(--accent-light) 24%, var(--accent-light) 46%, var(--accent) 60%, var(--accent-light) 78%, #99f6e4 100%);
             background-size: 220% 100%;
             -webkit-background-clip: text;
             background-clip: text;
             -webkit-text-fill-color: transparent;
-            filter: drop-shadow(0 10px 26px rgba(20, 184, 166, 0.24));
+            filter: drop-shadow(0 10px 26px rgb(var(--accent-rgb) / 0.24));
             animation: valuePop 0.6s var(--ease-spring) both,
                        posAmbientSheen 7.5s 0.7s ease-in-out infinite;
         }
@@ -5247,11 +5201,11 @@
             align-items: center;
             justify-content: center;
             color: var(--blind-accent-light);
-            background: linear-gradient(150deg, rgba(20, 184, 166, 0.16), rgba(20, 184, 166, 0.04));
-            border: 1px solid rgba(20, 184, 166, 0.22);
+            background: linear-gradient(150deg, rgb(var(--accent-rgb) / 0.16), rgb(var(--accent-rgb) / 0.04));
+            border: 1px solid rgb(var(--accent-rgb) / 0.22);
             box-shadow:
                 inset 0 1px 0 rgba(255, 255, 255, 0.1),
-                0 10px 20px -10px rgba(20, 184, 166, 0.55);
+                0 10px 20px -10px rgb(var(--accent-rgb) / 0.55);
             margin-bottom: 3px;
             animation: emptyIconFloat 4.5s var(--ease-out-quint) infinite;
         }
@@ -5309,13 +5263,13 @@
         /* ── Location Card ── */
         .sunset-location-card {
             border-radius: 14px;
-            background: linear-gradient(135deg, rgba(124,58,237,0.08), rgba(168,85,247,0.03));
-            border: 1px solid rgba(124,58,237,0.2);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.08), rgb(var(--accent-rgb) / 0.03));
+            border: 1px solid rgb(var(--accent-rgb) / 0.2);
             padding: 14px 16px;
             margin-bottom: 14px;
             transition: border-color 0.25s ease;
         }
-        .sunset-location-card:hover { border-color: rgba(124,58,237,0.35); }
+        .sunset-location-card:hover { border-color: rgb(var(--accent-rgb) / 0.35); }
 
         .sunset-location-header {
             display: flex;
@@ -5327,12 +5281,12 @@
         .sunset-location-icon-wrap {
             width: 38px; height: 38px;
             border-radius: 11px;
-            background: linear-gradient(135deg, rgba(168,85,247,0.22), rgba(124,58,237,0.08));
-            border: 1px solid rgba(168,85,247,0.28);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.22), rgb(var(--accent-rgb) / 0.08));
+            border: 1px solid rgb(var(--accent-rgb) / 0.28);
             display: flex; align-items: center; justify-content: center;
-            color: #a855f7;
+            color: var(--accent);
             flex-shrink: 0;
-            box-shadow: 0 6px 18px -6px rgba(168,85,247,0.3);
+            box-shadow: 0 6px 18px -6px rgb(var(--accent-rgb) / 0.3);
         }
         .sunset-location-info { flex: 1; min-width: 0; }
         .sunset-location-city {
@@ -5354,14 +5308,14 @@
             display: flex; align-items: center; justify-content: center;
             cursor: pointer;
             flex-shrink: 0;
-            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.2s ease;
+            transition: transform 0.3s var(--ease-spring), background 0.2s ease;
         }
         .sunset-location-toggle:active { background: var(--bg-glass-strong); }
 
         .sunset-location-body {
             margin-top: 14px;
             padding-top: 14px;
-            border-top: 1px solid rgba(124,58,237,0.12);
+            border-top: 1px solid rgb(var(--accent-rgb) / 0.12);
             animation: sunsetLocBodyIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
         }
         @keyframes sunsetLocBodyIn {
@@ -5373,10 +5327,10 @@
         .sunset-time-preview {
             border-radius: 14px;
             background: linear-gradient(145deg,
-                rgba(124,58,237,0.06) 0%,
+                rgb(var(--accent-rgb) / 0.06) 0%,
                 rgba(251,146,60,0.04) 50%,
                 rgba(251,191,36,0.06) 100%);
-            border: 1px solid rgba(124,58,237,0.15);
+            border: 1px solid rgb(var(--accent-rgb) / 0.15);
             padding: 16px;
             margin-bottom: 8px;
         }
@@ -5397,24 +5351,24 @@
             border: 1px solid rgba(251,146,60,0.18);
         }
         .sunset-time-block.closing {
-            background: linear-gradient(150deg, rgba(124,58,237,0.1), rgba(168,85,247,0.04));
-            border: 1px solid rgba(124,58,237,0.18);
+            background: linear-gradient(150deg, rgb(var(--accent-rgb) / 0.1), rgb(var(--accent-rgb) / 0.04));
+            border: 1px solid rgb(var(--accent-rgb) / 0.18);
         }
         .sunset-time-label {
             display: flex; align-items: center; justify-content: center; gap: 5px;
-            font-size: 10px; font-weight: 600;
-            text-transform: uppercase; letter-spacing: 0.5px;
+            font-size: 12px; font-weight: 600;
+            text-transform: none; letter-spacing: 0;
             margin-bottom: 5px;
         }
         .sunset-time-block.sunset .sunset-time-label { color: #fb923c; }
-        .sunset-time-block.closing .sunset-time-label { color: #a855f7; }
+        .sunset-time-block.closing .sunset-time-label { color: var(--accent); }
 
         .sunset-time-value {
             font-size: 22px; font-weight: 800;
             color: var(--text-primary);
             font-variant-numeric: tabular-nums;
             letter-spacing: -0.02em;
-            transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transition: transform 0.18s var(--ease-spring);
         }
         .sunset-time-arrow {
             color: var(--text-tertiary);
@@ -5441,21 +5395,21 @@
 
         /* ── Light mode overrides ── */
         [data-theme="light"] .sunset-location-card {
-            background: linear-gradient(135deg, rgba(124,58,237,0.05), rgba(168,85,247,0.02));
-            border-color: rgba(124,58,237,0.15);
+            background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.05), rgb(var(--accent-rgb) / 0.02));
+            border-color: rgb(var(--accent-rgb) / 0.15);
         }
         [data-theme="light"] .sunset-time-preview {
             background: linear-gradient(145deg,
-                rgba(124,58,237,0.04) 0%,
+                rgb(var(--accent-rgb) / 0.04) 0%,
                 rgba(251,146,60,0.03) 50%,
                 rgba(251,191,36,0.04) 100%);
-            border-color: rgba(124,58,237,0.1);
+            border-color: rgb(var(--accent-rgb) / 0.1);
         }
         [data-theme="light"] .sunset-time-value { color: #1e293b; }
 
         /* OLED */
-        [data-theme="oled"] .sunset-location-card { background: rgba(124,58,237,0.06); }
-        [data-theme="oled"] .sunset-time-preview { background: rgba(124,58,237,0.04); }
+        [data-theme="oled"] .sunset-location-card { background: rgb(var(--accent-rgb) / 0.06); }
+        [data-theme="oled"] .sunset-time-preview { background: rgb(var(--accent-rgb) / 0.04); }
 
         @media (prefers-reduced-motion: reduce) {
             .sunset-location-body,
@@ -5482,14 +5436,14 @@
         }
 
         .settings-group.collapsible:hover {
-            border-color: rgba(20, 184, 166, 0.25);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2), 0 0 15px rgba(20, 184, 166, 0.1);
+            border-color: rgb(var(--accent-rgb) / 0.25);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2), 0 0 15px rgb(var(--accent-rgb) / 0.1);
         }
 
         .settings-group.collapsible.expanded {
-            border-color: rgba(20, 184, 166, 0.32);
-            background: rgba(20, 184, 166, 0.02);
-            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25), 0 0 20px rgba(20, 184, 166, 0.05);
+            border-color: rgb(var(--accent-rgb) / 0.32);
+            background: rgb(var(--accent-rgb) / 0.02);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25), 0 0 20px rgb(var(--accent-rgb) / 0.05);
         }
 
         .settings-group-header {
@@ -5510,7 +5464,7 @@
         }
 
         .settings-group-header:active {
-            background-color: rgba(20, 184, 166, 0.06);
+            background-color: rgb(var(--accent-rgb) / 0.06);
             transform: scale(0.985);
         }
 
@@ -5532,11 +5486,11 @@
         .settings-group-header .settings-group-title {
             margin-bottom: 0 !important;
             padding-left: 0 !important;
-            font-size: 11px !important;
+            font-size: 12px !important;
             font-weight: 700 !important;
             color: var(--text-primary) !important;
-            letter-spacing: 0.08em !important;
-            text-transform: uppercase !important;
+            letter-spacing: 0 !important;
+            text-transform: none !important;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -5547,8 +5501,8 @@
             align-items: center;
             justify-content: center;
             color: var(--blind-accent);
-            background: rgba(20, 184, 166, 0.06);
-            border: 1px solid rgba(20, 184, 166, 0.12);
+            background: rgb(var(--accent-rgb) / 0.06);
+            border: 1px solid rgb(var(--accent-rgb) / 0.12);
             width: 32px;
             height: 32px;
             border-radius: 10px;
@@ -5566,27 +5520,27 @@
 
         .settings-group-header:hover .settings-group-icon {
             transform: scale(1.08) rotate(-5deg);
-            background: rgba(20, 184, 166, 0.12);
-            border-color: rgba(20, 184, 166, 0.28);
+            background: rgb(var(--accent-rgb) / 0.12);
+            border-color: rgb(var(--accent-rgb) / 0.28);
             color: var(--blind-accent-light);
         }
 
         .settings-group.expanded .settings-group-icon {
             transform: scale(1.08);
-            background: rgba(20, 184, 166, 0.12);
-            border-color: rgba(20, 184, 166, 0.35);
+            background: rgb(var(--accent-rgb) / 0.12);
+            border-color: rgb(var(--accent-rgb) / 0.35);
             color: var(--blind-accent-light);
-            box-shadow: 0 0 10px rgba(20, 184, 166, 0.2);
+            box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.2);
         }
 
         /* Premium Settings Group Summary Badges */
         .settings-group-badge {
-            font-size: 10px;
+            font-size: 12px;
             font-weight: 800;
             padding: 3px 8px;
             border-radius: 6px;
-            letter-spacing: 0.04em;
-            text-transform: uppercase;
+            letter-spacing: 0;
+            text-transform: none;
             transition: all 0.25s ease;
             font-family: var(--font-family);
         }
@@ -5619,7 +5573,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.2s ease;
+            transition: transform 0.5s var(--ease-spring), color 0.2s ease;
             color: var(--text-tertiary);
             width: 20px;
             height: 20px;
@@ -5693,13 +5647,13 @@
 
         [data-theme="light"] .settings-group.collapsible.expanded {
             background: rgba(255, 255, 255, 0.65);
-            border-color: rgba(13, 148, 136, 0.2);
-            box-shadow: 0 6px 20px rgba(13, 148, 136, 0.08);
+            border-color: rgb(var(--accent-rgb) / 0.2);
+            box-shadow: 0 6px 20px rgb(var(--accent-rgb) / 0.08);
         }
 
         [data-theme="light"] .settings-group-icon {
-            background: rgba(13, 148, 136, 0.06);
-            border-color: rgba(13, 148, 136, 0.12);
+            background: rgb(var(--accent-rgb) / 0.06);
+            border-color: rgb(var(--accent-rgb) / 0.12);
         }
 
         [data-theme="light"] .settings-group-badge.neutral {
@@ -5729,11 +5683,11 @@
             margin-bottom: 18px;
             border-radius: 22px;
             background:
-                linear-gradient(135deg, rgba(20, 184, 166, 0.14), rgba(59, 130, 246, 0.055)),
+                linear-gradient(135deg, rgb(var(--accent-rgb) / 0.14), rgba(59, 130, 246, 0.055)),
                 var(--bg-card-gradient);
-            border: 1px solid rgba(20, 184, 166, 0.22);
-            border-top-color: rgba(94, 234, 212, 0.28);
-            box-shadow: var(--shadow-md), 0 0 26px rgba(20, 184, 166, 0.08);
+            border: 1px solid rgb(var(--accent-rgb) / 0.22);
+            border-top-color: rgb(var(--accent-rgb) / 0.28);
+            box-shadow: var(--shadow-md), 0 0 26px rgb(var(--accent-rgb) / 0.08);
             overflow: hidden;
         }
 
@@ -5745,8 +5699,8 @@
             align-items: center;
             justify-content: center;
             color: var(--blind-accent-light);
-            background: rgba(20, 184, 166, 0.11);
-            border: 1px solid rgba(20, 184, 166, 0.24);
+            background: rgb(var(--accent-rgb) / 0.11);
+            border: 1px solid rgb(var(--accent-rgb) / 0.24);
         }
 
         .settings-overview-icon svg {
@@ -5800,8 +5754,8 @@
 
         .settings-overview-chip.strong {
             color: var(--blind-accent-light);
-            border-color: rgba(20, 184, 166, 0.24);
-            background: rgba(20, 184, 166, 0.09);
+            border-color: rgb(var(--accent-rgb) / 0.24);
+            background: rgb(var(--accent-rgb) / 0.09);
         }
 
         #settings-panel .settings-list {
@@ -5971,9 +5925,9 @@
         }
 
         .matter-code-label {
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.06em;
+            font-size: 12px;
+            text-transform: none;
+            letter-spacing: 0;
             color: var(--text-tertiary);
             font-weight: 800;
         }
@@ -5981,7 +5935,7 @@
         .matter-code-value {
             display: block;
             margin-top: 2px;
-            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-family: var(--font-mono);
             font-size: 15px;
             font-weight: 800;
             color: var(--blind-accent-light);
@@ -6069,7 +6023,7 @@
 
         [data-theme="light"] .settings-overview-card {
             background:
-                linear-gradient(135deg, rgba(20, 184, 166, 0.11), rgba(59, 130, 246, 0.045)),
+                linear-gradient(135deg, rgb(var(--accent-rgb) / 0.11), rgba(59, 130, 246, 0.045)),
                 rgba(255, 255, 255, 0.9);
             box-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
         }
@@ -6130,12 +6084,12 @@
             margin-bottom: 22px;
             border-radius: 26px;
             background:
-                radial-gradient(100% 130% at 0% 0%, rgba(45, 212, 191, 0.18), transparent 55%),
+                radial-gradient(100% 130% at 0% 0%, rgb(var(--accent-rgb) / 0.18), transparent 55%),
                 linear-gradient(145deg, rgba(19, 35, 43, 0.84), rgba(14, 16, 25, 0.88));
-            border-color: rgba(20, 184, 166, 0.28);
+            border-color: rgb(var(--accent-rgb) / 0.28);
             box-shadow:
                 0 20px 52px rgba(0, 0, 0, 0.26),
-                0 0 34px rgba(20, 184, 166, 0.10),
+                0 0 34px rgb(var(--accent-rgb) / 0.10),
                 inset 0 1px 0 rgba(255, 255, 255, 0.08);
         }
 
@@ -6144,8 +6098,8 @@
             height: 54px;
             border-radius: 18px;
             background:
-                linear-gradient(145deg, rgba(20, 184, 166, 0.18), rgba(20, 184, 166, 0.08));
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 10px 26px rgba(20, 184, 166, 0.12);
+                linear-gradient(145deg, rgb(var(--accent-rgb) / 0.18), rgb(var(--accent-rgb) / 0.08));
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 10px 26px rgb(var(--accent-rgb) / 0.12);
         }
 
         #settings-panel .settings-overview-icon svg {
@@ -6201,7 +6155,7 @@
             font-size: 12px;
             font-weight: 850;
             letter-spacing: 0;
-            text-transform: uppercase;
+            text-transform: none;
         }
 
         #settings-panel .type-btn-icon svg,
@@ -6261,7 +6215,7 @@
 
         #settings-panel .primary-action {
             background:
-                linear-gradient(90deg, rgba(20, 184, 166, 0.105), transparent 58%),
+                linear-gradient(90deg, rgb(var(--accent-rgb) / 0.105), transparent 58%),
                 rgba(255, 255, 255, 0.012);
         }
 
@@ -6272,10 +6226,10 @@
         #settings-panel .settings-subsection-label {
             padding: 13px clamp(14px, 4.4vw, 20px) 7px;
             color: var(--text-tertiary);
-            font-size: 10.5px;
+            font-size: 12px;
             font-weight: 900;
             letter-spacing: 0;
-            text-transform: uppercase;
+            text-transform: none;
             background: rgba(255, 255, 255, 0.015);
             border-bottom: 1px solid rgba(255, 255, 255, 0.045);
         }
@@ -6288,9 +6242,9 @@
             padding: 14px;
             border-radius: 20px;
             background:
-                linear-gradient(135deg, rgba(20, 184, 166, 0.10), rgba(59, 130, 246, 0.045)),
+                linear-gradient(135deg, rgb(var(--accent-rgb) / 0.10), rgba(59, 130, 246, 0.045)),
                 rgba(255, 255, 255, 0.028);
-            border: 1px solid rgba(20, 184, 166, 0.16);
+            border: 1px solid rgb(var(--accent-rgb) / 0.16);
         }
 
         .settings-tip-icon {
@@ -6302,8 +6256,8 @@
             justify-content: center;
             flex: 0 0 auto;
             color: var(--blind-accent-light);
-            background: rgba(20, 184, 166, 0.10);
-            border: 1px solid rgba(20, 184, 166, 0.20);
+            background: rgb(var(--accent-rgb) / 0.10);
+            border: 1px solid rgb(var(--accent-rgb) / 0.20);
         }
 
         .settings-tip-icon svg {
@@ -6340,9 +6294,9 @@
         }
 
         #settings-panel .settings-group.collapsible.expanded {
-            border-color: rgba(20, 184, 166, 0.38);
+            border-color: rgb(var(--accent-rgb) / 0.38);
             background:
-                linear-gradient(180deg, rgba(20, 184, 166, 0.045), rgba(20, 184, 166, 0.012)),
+                linear-gradient(180deg, rgb(var(--accent-rgb) / 0.045), rgb(var(--accent-rgb) / 0.012)),
                 rgba(8, 15, 15, 0.80);
         }
 
@@ -6484,9 +6438,9 @@
 
         [data-theme="light"] #settings-panel .settings-overview-card {
             background:
-                radial-gradient(100% 130% at 0% 0%, rgba(20, 184, 166, 0.14), transparent 54%),
+                radial-gradient(100% 130% at 0% 0%, rgb(var(--accent-rgb) / 0.14), transparent 54%),
                 rgba(255, 255, 255, 0.92);
-            border-color: rgba(20, 184, 166, 0.22);
+            border-color: rgb(var(--accent-rgb) / 0.22);
             box-shadow: 0 18px 42px rgba(15, 23, 42, 0.10);
         }
 
@@ -6499,7 +6453,7 @@
 
         [data-theme="light"] #settings-panel .settings-group.collapsible.expanded {
             background:
-                linear-gradient(180deg, rgba(20, 184, 166, 0.055), rgba(20, 184, 166, 0.015)),
+                linear-gradient(180deg, rgb(var(--accent-rgb) / 0.055), rgb(var(--accent-rgb) / 0.015)),
                 rgba(255, 255, 255, 0.94);
         }
 
@@ -6512,18 +6466,19 @@
 
         [data-theme="light"] .settings-tip-card {
             background:
-                linear-gradient(135deg, rgba(20, 184, 166, 0.10), rgba(59, 130, 246, 0.035)),
+                linear-gradient(135deg, rgb(var(--accent-rgb) / 0.10), rgba(59, 130, 246, 0.035)),
                 rgba(255, 255, 255, 0.78);
         }
 
     </style>
+    <link rel="stylesheet" href="zaylo-ui.css?v=2.9.0">
 </head>
 
 <body>
     <div id="initialLoader">
         <div
-            style="width:30px;height:30px;border-radius:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 20px rgba(20,184,166,0.35);animation:pulse 2s ease-in-out infinite;overflow:hidden;">
-            <img src="icon-splash.png" alt="Zaylo" style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit;">
+            style="width:30px;height:30px;border-radius:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 20px rgb(var(--accent-rgb) / 0.35);animation:pulse 2s ease-in-out infinite;overflow:hidden">
+            <img src="icon-splash.png" alt="Zaylo" style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit">
         </div>
         <div class="loader-text">Connecting Blinds...</div>
     </div>
@@ -6555,7 +6510,7 @@
                     <div class="status-dot online" id="statusDot"></div>
                     <span id="statusText">Online</span>
                 </div>
-                <div class="pending-badge" id="pendingBadge" style="display:none;">
+                <div class="pending-badge" id="pendingBadge" style="display:none">
                     <span>⏳</span>
                     <span id="pendingCount">0</span>
                 </div>
@@ -6589,7 +6544,7 @@
                 </div>
 
                 <!-- Calibration Warning Card -->
-                <div class="glass-card warning-card" id="calibrationWarning" style="display: none;">
+                <div class="glass-card warning-card" id="calibrationWarning" style="display: none">
                     <div class="warning-icon-wrapper">⚠️</div>
                     <div class="warning-content">
                         <span class="warning-title">Uncalibrated Limits</span>
@@ -6611,7 +6566,7 @@
 
                 <!-- Live Stop control — shown only while the blind is moving.
                      Hold once for normal stop; keep holding for emergency stop. -->
-                <div id="blindStopRow" class="blind-stop-row" style="display:none;">
+                <div id="blindStopRow" class="blind-stop-row" style="display:none">
                     <button id="stopBtn" class="blind-stop-btn" type="button" aria-label="Hold to stop the blind; keep holding for emergency stop">
                         <span class="blind-stop-progress" aria-hidden="true"></span>
                         <span class="blind-stop-icon" aria-hidden="true">
@@ -6632,7 +6587,7 @@
                             <span class="slider-value" id="sliderValue">0%</span>
                         </div>
                         <div class="slider-container-relative">
-                            <input type="range" class="blind-slider" id="positionSlider" min="0" max="100" value="0">
+                            <input type="range" class="blind-slider" id="positionSlider" min="0" max="100" value="0" aria-label="Blind position, percent open">
                             <div class="slider-tooltip" id="sliderTooltip">0%</div>
                         </div>
                         <div class="presets-grid">
@@ -6681,9 +6636,9 @@
                                     Sunset + 15 min offset
                                 </div>
                             </div>
-                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px;">
+                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px">
                                 <button class="rule-config-btn" data-config-rule="sunset" aria-label="Configure"
-                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
                                 <label class="toggle">
                                     <input type="checkbox" checked data-rule-toggle="sunset">
                                     <div class="toggle-track">
@@ -6694,7 +6649,7 @@
                         </div>
 
                         <!-- Presence Rule -->
-                        <div class="smart-rule-card active-rule" data-rule="presence" style="display: none !important;">
+                        <div class="smart-rule-card active-rule" data-rule="presence" style="display: none !important">
                             <div class="rule-icon-wrapper presence"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19.07 4.93A10 10 0 0 0 6.99 3.34"/><path d="M4 6h.01"/><path d="M2.29 9.62A10 10 0 1 0 21.31 8.35"/><path d="M16.24 7.76A6 6 0 1 0 8.23 16.67"/><path d="M12 18h.01"/><path d="M17.99 11.66A6 6 0 0 1 15.77 16.67"/><circle cx="12" cy="12" r="2"/></svg></div>
                             <div class="rule-content">
                                 <div class="rule-name">No Presence Auto-Close</div>
@@ -6708,9 +6663,9 @@
                                     Linked to Zaylo Lumibot radar
                                 </div>
                             </div>
-                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px;">
+                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px">
                                 <button class="rule-config-btn" data-config-rule="presence" aria-label="Configure"
-                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
                                 <label class="toggle">
                                     <input type="checkbox" checked data-rule-toggle="presence">
                                     <div class="toggle-track">
@@ -6735,9 +6690,9 @@
                                     07:00 — Gradual
                                 </div>
                             </div>
-                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px;">
+                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px">
                                 <button class="rule-config-btn" data-config-rule="morningOpen" aria-label="Configure"
-                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
                                 <label class="toggle">
                                     <input type="checkbox" checked data-rule-toggle="morningOpen">
                                     <div class="toggle-track">
@@ -6762,9 +6717,9 @@
                                     22:00 — Every day
                                 </div>
                             </div>
-                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px;">
+                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px">
                                 <button class="rule-config-btn" data-config-rule="nightLock" aria-label="Configure"
-                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
                                 <label class="toggle">
                                     <input type="checkbox" data-rule-toggle="nightLock">
                                     <div class="toggle-track">
@@ -6789,9 +6744,9 @@
                                     Weather API linked
                                 </div>
                             </div>
-                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px;">
+                            <div class="rule-actions" style="display:flex; align-items:center; gap:8px">
                                 <button class="rule-config-btn" data-config-rule="temperature" aria-label="Configure"
-                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                                    style="background:none; border:none; color:var(--text-tertiary); font-size:20px; cursor:pointer; transition:color 0.2s ease"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-settings"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
                                 <label class="toggle">
                                     <input type="checkbox" data-rule-toggle="temperature">
                                     <div class="toggle-track">
@@ -6804,7 +6759,7 @@
                 </div>
 
                 <!-- Linked Zaylo Lumibot Section -->
-                <div class="smart-section" style="display: none !important;">
+                <div class="smart-section" style="display: none !important">
                     <div class="smart-section-title">Linked Device</div>
                     <div class="linked-device-card" id="linkedDeviceCard">
                         <div class="linked-device-icon"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lightbulb"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.9 1.2 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></div>
@@ -6813,12 +6768,12 @@
                             <div class="linked-device-status" id="linkedDeviceStatus">Tap to link a Zaylo Lumibot for
                                 presence detection</div>
                         </div>
-                        <div class="linked-device-badge" id="linkedDeviceBadge" style="display:none;">Connected</div>
+                        <div class="linked-device-badge" id="linkedDeviceBadge" style="display:none">Connected</div>
                     </div>
                 </div>
 
                 <!-- Morning Wake-Up Timeline -->
-                <div class="smart-section" id="morningTimelineSection" style="display:none;">
+                <div class="smart-section" id="morningTimelineSection" style="display:none">
                     <div class="smart-section-title">Wake-Up Schedule</div>
                     <div class="morning-timeline" id="morningTimeline">
                         <!-- Populated by JS: 7-day visual timeline -->
@@ -6826,7 +6781,7 @@
                 </div>
 
                 <!-- What happens next: soonest scheduled fire per enabled rule -->
-                <div class="smart-section" id="upcomingAutomationsSection" style="display:none;">
+                <div class="smart-section" id="upcomingAutomationsSection" style="display:none">
                     <div class="smart-section-title">What Happens Next</div>
                     <div class="upcoming-automations" id="upcomingAutomations">
                         <!-- Populated by JS: next sunset / night / morning / heat events -->
@@ -6837,9 +6792,9 @@
                 <div class="smart-section">
                     <div class="smart-section-title">
                         Activity Log
-                        <span style="display:flex; gap:6px;">
-                            <button class="badge" id="refreshLogBtn" style="cursor:pointer; border:none;">Refresh</button>
-                            <button class="badge" id="clearLogBtn" style="cursor:pointer; border:none;">Clear</button>
+                        <span style="display:flex; gap:6px">
+                            <button class="badge" id="refreshLogBtn" style="cursor:pointer; border:none">Refresh</button>
+                            <button class="badge" id="clearLogBtn" style="cursor:pointer; border:none">Clear</button>
                         </span>
                     </div>
                     <div class="automation-log" id="automationLog">
@@ -6941,7 +6896,7 @@
                                 <span class="chevron">›</span>
                             </div>
                         </div>
-                        <div class="setting-item" id="linkedSwitchSetting" style="display: none !important;">
+                        <div class="setting-item" id="linkedSwitchSetting" style="display: none !important">
                             <div class="setting-icon-wrapper theme-cyan">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
                             </div>
@@ -6999,12 +6954,12 @@
                             </div>
                             <div class="settings-list">
                         <div class="settings-subsection-label">Calibration</div>
-                        <div class="setting-item primary-action" id="recalibrateStepperSettingsItem" style="display: none;">
+                        <div class="setting-item primary-action" id="recalibrateStepperSettingsItem" style="display: none">
                             <div class="setting-icon-wrapper theme-amber">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2Z"/><path d="M3 7h9"/><path d="M3 11h5"/><path d="M3 15h9"/></svg>
                             </div>
                             <div class="setting-left">
-                                <span class="setting-label" style="color: var(--blind-accent-light);">Set open/closed limits</span>
+                                <span class="setting-label" style="color: var(--blind-accent-light)">Set open/closed limits</span>
                                 <span class="setting-sublabel">Guided setup for the top and bottom stops</span>
                             </div>
                             <div class="setting-value">
@@ -7013,7 +6968,7 @@
                             </div>
                         </div>
 
-                        <div class="setting-item calibration-tools" id="calibrationToolsItem" style="display: none;">
+                        <div class="setting-item calibration-tools" id="calibrationToolsItem" style="display: none">
                             <div class="calibration-tools-header">
                                 <div class="setting-icon-wrapper theme-blue">
                                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
@@ -7092,7 +7047,7 @@
                             </div>
                         </div>
                         <div class="setting-item" id="stepperOpenSpeedSettingItem" data-setting="stepperOpenSpeed"
-                            style="display: none;">
+                            style="display: none">
                             <div class="setting-icon-wrapper theme-green">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
                             </div>
@@ -7106,7 +7061,7 @@
                             </div>
                         </div>
                         <div class="setting-item" id="stepperCloseSpeedSettingItem" data-setting="stepperCloseSpeed"
-                            style="display: none;">
+                            style="display: none">
                             <div class="setting-icon-wrapper theme-red">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 14-4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg>
                             </div>
@@ -7120,7 +7075,7 @@
                             </div>
                         </div>
                         <div class="setting-item" id="stepperStopDelaySettingItem" data-setting="stepperStopDelay"
-                            style="display: none;">
+                            style="display: none">
                             <div class="setting-icon-wrapper theme-blue">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/><path d="M12 2v2"/><path d="M12 2a15.3 15.3 0 0 1 4 0"/></svg>
                             </div>
@@ -7134,7 +7089,7 @@
                             </div>
                         </div>
                         <div class="setting-item" id="stepperRelaxStepsSettingItem" data-setting="stepperRelaxSteps"
-                            style="display: none;">
+                            style="display: none">
                             <div class="setting-icon-wrapper theme-amber">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C16.2 10.1 12 9 12 9s-4.2 1.1-8.5 2.1C2.7 11.3 2 12.1 2 13v3c0 .6.4 1 1 1h2"/><path d="M12 9v12"/></svg>
                             </div>
@@ -7148,7 +7103,7 @@
                             </div>
                         </div>
                         <div class="setting-item" id="stepperAccelerationSettingItem" data-setting="stepperAcceleration"
-                            style="display: none;">
+                            style="display: none">
                             <div class="setting-icon-wrapper theme-purple">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4c0-.5.2-1 .6-1.4C5 2.2 5.5 2 6 2h12c.5 0 1 .2 1.4.6.4.4.6.9.6 1.4v18"/><path d="M8 18h8"/><path d="M8 14h8"/><path d="M8 10h8"/></svg>
                             </div>
@@ -7161,7 +7116,7 @@
                                 <span class="chevron">›</span>
                             </div>
                         </div>
-                        <div class="setting-item" id="stepperIdleHoldSettingItem" style="display: none;">
+                        <div class="setting-item" id="stepperIdleHoldSettingItem" style="display: none">
                             <div class="setting-icon-wrapper theme-amber">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                             </div>
@@ -7194,30 +7149,6 @@
                 </div>
             </div>
         </div>
-
-                <div class="settings-group">
-                    <div class="settings-section-heading">
-                        <h3 class="settings-group-title">Appearance</h3>
-                        <p class="settings-group-description">Match the app to the room and time of day.</p>
-                    </div>
-                    <div class="settings-list">
-                        <div class="setting-item" id="themeSetting">
-                            <div class="setting-icon-wrapper theme-amber">
-                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-                            </div>
-                            <div class="setting-left">
-                                <span class="setting-label">Dark theme</span>
-                                <span class="setting-sublabel">Use the low-light interface</span>
-                            </div>
-                            <label class="toggle">
-                                <input type="checkbox" id="themeToggle">
-                                <div class="toggle-track">
-                                    <div class="toggle-thumb"></div>
-                                </div>
-                            </label>
-                        </div>
-                    </div>
-                </div>
 
                 <div class="settings-group collapsible" id="group-network">
                     <div class="settings-group-header" onclick="toggleSettingsGroup('group-network')">
@@ -7488,7 +7419,7 @@
         </div>
 
                 <!-- Matter Smart Home -->
-                <div class="settings-group collapsible" id="matterSettingsGroup" style="display: none;">
+                <div class="settings-group collapsible" id="matterSettingsGroup" style="display: none">
                     <div class="settings-group-header" onclick="toggleSettingsGroup('matterSettingsGroup')">
                         <div class="settings-group-header-left">
                             <span class="settings-group-icon">
@@ -7524,26 +7455,26 @@
                                 <span id="matterStatusBadge" class="device-status-badge offline">Unpaired</span>
                             </div>
                             
-                            <div id="matterConnectedSection" class="matter-panel-section" style="display: none;">
+                            <div id="matterConnectedSection" class="matter-panel-section" style="display: none">
                                 <div class="matter-connected-row">
                                     <div class="setting-left">
-                                        <span class="setting-sublabel" style="line-height: 1.4;">Connected to <strong id="matterFabricsCount" style="color: var(--blind-accent);">1</strong> ecosystem(s).</span>
+                                        <span class="setting-sublabel" style="line-height: 1.4">Connected to <strong id="matterFabricsCount" style="color: var(--blind-accent)">1</strong> ecosystem(s).</span>
                                     </div>
                                     <button id="addSmartHomeBtn" class="settings-inline-action primary">Add</button>
                                 </div>
                             </div>
                             
-                            <div id="matterPairingSection" class="matter-panel-section" style="display: none;">
-                                <p class="setting-sublabel" style="line-height: 1.4; margin-bottom: var(--spacing-md);">Scan the QR code or enter the manual code in your smart home app to connect this device locally.</p>
+                            <div id="matterPairingSection" class="matter-panel-section" style="display: none">
+                                <p class="setting-sublabel" style="line-height: 1.4; margin-bottom: var(--spacing-md)">Scan the QR code or enter the manual code in your smart home app to connect this device locally.</p>
                                 
                                 <div class="matter-qr-wrap">
                                     <div id="matterQRCodeContainer" class="matter-qr-box">
-                                        <span style="font-size: 11px; color: var(--text-tertiary);">Loading QR...</span>
+                                        <span style="font-size: 11px; color: var(--text-tertiary)">Loading QR...</span>
                                     </div>
                                 </div>
                                 
                                 <div class="matter-code-row">
-                                    <div style="display: flex; flex-direction: column;">
+                                    <div style="display: flex; flex-direction: column">
                                         <span class="matter-code-label">Manual Setup Code</span>
                                         <code id="matterManualCode" class="matter-code-value">123-45-678</code>
                                     </div>
@@ -7553,7 +7484,7 @@
                                 </div>
                             </div>
                             
-                            <div style="display: flex; justify-content: flex-end; margin-top: var(--spacing-sm);">
+                            <div style="display: flex; justify-content: flex-end; margin-top: var(--spacing-sm)">
                                 <button id="resetMatterBtn" class="settings-inline-action danger">Reset Pairing</button>
                             </div>
                         </div>
@@ -7599,10 +7530,10 @@
                                         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
                                         Import Settings
                                     </button>
-                                    <input type="file" id="importFileInput" accept=".json" style="display:none;">
+                                    <input type="file" id="importFileInput" accept=".json" style="display:none">
                                 </div>
                             </div>
-                            <div class="danger-zone" style="margin-top: 0; border-top: 1px solid var(--border-glass); border-radius: 0; padding: var(--spacing-lg) var(--spacing-md) var(--spacing-md);">
+                            <div class="danger-zone" style="margin-top: 0; border-top: 1px solid var(--border-glass); border-radius: 0; padding: var(--spacing-lg) var(--spacing-md) var(--spacing-md)">
                                 <button class="danger-btn" id="factoryResetBtn"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg> Factory Reset Device</button>
                                 <button class="danger-btn" id="removeDeviceBtn"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trash-2"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg> Remove Device</button>
                             </div>
@@ -7614,26 +7545,24 @@
         </main>
 
         <!-- Floating Dock Navigation -->
-        <nav class="floating-dock">
+        <nav class="floating-dock" aria-label="Device sections">
             <div class="dock-inner">
                 <div class="dock-pill" id="dockPill"></div>
-                <button class="dock-btn active" data-tab="controls" aria-label="Controls">
-                    <svg viewBox="0 0 24 24">
-                        <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
-                        <polyline points="9 22 9 12 15 12 15 22" />
-                    </svg>
+                <button class="dock-btn active" data-tab="controls" type="button">
+                    <svg viewBox="0 0 24 24"><path d="M3 3h18"/><path d="M20 7H8"/><path d="M20 11H8"/><path d="M10 19h10"/><path d="M8 15h12"/><path d="M4 3v14"/><circle cx="4" cy="19" r="2"/></svg>
+                    <span class="dock-label">Controls</span>
                 </button>
-                <button class="dock-btn" data-tab="smart" aria-label="Smart">
-                    <svg viewBox="0 0 24 24">
-                        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-                    </svg>
+                <button class="dock-btn" data-tab="smart" type="button">
+                    <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+                    <span class="dock-label">Automation</span>
                 </button>
-                <button class="dock-btn" data-tab="settings" aria-label="Settings">
+                <button class="dock-btn" data-tab="settings" type="button">
                     <svg viewBox="0 0 24 24">
                         <circle cx="12" cy="12" r="3" />
                         <path
                             d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
                     </svg>
+                    <span class="dock-label">Settings</span>
                 </button>
             </div>
         </nav>
@@ -7670,7 +7599,7 @@
             <!-- Step Guidance Card -->
             <div class="wiz-instructions-card">
                 <div class="wiz-step-title" id="wizStepTitle">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info" style="color: var(--blind-accent-light);"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-info" style="color: var(--blind-accent-light)"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
                     <span>Step 1: Set Open Boundary</span>
                 </div>
                 <div class="wiz-step-desc" id="wizStepDesc">
@@ -7715,21 +7644,21 @@
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-auth-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics-compat.js" defer></script>
-    <script src="app.js?v=2.8.7" defer></script>
-    <script src="auth.js?v=2.8.7" defer></script>
-    <script src="state-store.js?v=2.8.7" defer></script>
-    <script src="automation-engine.js?v=2.8.7" defer></script>
-    <script src="device-service.js?v=2.8.7" defer></script>
-    <script src="home-service.js?v=2.8.7" defer></script>
-    <script src="runtime-config.js?v=2.8.7" defer></script>
-    <script src="mqtt.js?v=2.8.7" defer></script>
-    <script src="blind-schema.js?v=2.8.7" defer></script>
-    <script src="blind-sync.js?v=2.8.7" defer></script>
+    <script src="app.js?v=2.9.0" defer></script>
+    <script src="auth.js?v=2.9.0" defer></script>
+    <script src="state-store.js?v=2.9.0" defer></script>
+    <script src="automation-engine.js?v=2.9.0" defer></script>
+    <script src="device-service.js?v=2.9.0" defer></script>
+    <script src="home-service.js?v=2.9.0" defer></script>
+    <script src="runtime-config.js?v=2.9.0" defer></script>
+    <script src="mqtt.js?v=2.9.0" defer></script>
+    <script src="blind-schema.js?v=2.9.0" defer></script>
+    <script src="blind-sync.js?v=2.9.0" defer></script>
     <!-- Local QR encoder (MIT, Kazuhiko Arase) — renders the Matter pairing QR
          on-device with no third-party service, fully offline. -->
-    <script src="qrcode-gen.js?v=2.8.7" defer></script>
-    <script src="blind-renderer.js?v=2.8.7" defer></script>
-    <script src="blind-device.js?v=2.8.7" defer></script>
+    <script src="qrcode-gen.js?v=2.9.0" defer></script>
+    <script src="blind-renderer.js?v=2.9.0" defer></script>
+    <script src="blind-device.js?v=2.9.0" defer></script>
 
 
     <!-- Service Worker Registration -->

@@ -151,25 +151,351 @@ const Theme = {
     // Both media-qualified tags must be updated so the active one reflects the user's choice
     const darkMeta = document.querySelector('meta[name="theme-color"][media*="dark"]');
     const lightMeta = document.querySelector('meta[name="theme-color"][media*="light"]');
-    const color = theme === 'light' ? '#f8fafc' : theme === 'oled' ? '#000000' : '#0a0a0f';
+    const color = theme === 'light' ? '#f3f3f5' : theme === 'oled' ? '#000000' : '#0b0b0d';
     if (darkMeta) darkMeta.content = color;
     if (lightMeta) lightMeta.content = color;
     // Dispatch event for components that need to react
     window.dispatchEvent(new CustomEvent('themechange', { detail: { theme } }));
   },
 
-  toggle() {
+  toggle(originEvent) {
     const current = this.get();
     // Toggle between dark and light. If currently OLED, go to light.
     const next = (current === 'dark' || current === 'oled') ? 'light' : 'dark';
-    this.set(next);
+    this.transitionTo(next, originEvent);
     return next;
+  },
+
+  /**
+   * Switch theme with a circular reveal that grows from the tapped control
+   * (View Transitions). Falls back to an instant switch when unsupported or
+   * when the user prefers reduced motion.
+   */
+  transitionTo(theme, originEvent) {
+    const root = document.documentElement;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Hidden pages never render, so a view transition would hold the change back.
+    if (!document.startViewTransition || reduce || document.visibilityState !== 'visible') {
+      this.set(theme);
+      return;
+    }
+    const target = originEvent && originEvent.currentTarget instanceof Element ? originEvent.currentTarget : null;
+    let x = null;
+    let y = null;
+    if (target) {
+      const r = target.getBoundingClientRect();
+      x = r.left + r.width / 2;
+      y = r.top + r.height / 2;
+    } else if (this._lastPointer && performance.now() - this._lastPointer.t < 1500) {
+      ({ x, y } = this._lastPointer);
+    }
+    if (x !== null) {
+      root.style.setProperty('--z-vt-x', `${Math.round(x)}px`);
+      root.style.setProperty('--z-vt-y', `${Math.round(y)}px`);
+    }
+    root.classList.add('z-theme-switching');
+    const done = () => root.classList.remove('z-theme-switching');
+    // Hidden/background tabs can stall a transition; never leave the class behind.
+    const safety = setTimeout(done, 1200);
+    const vt = document.startViewTransition(() => this.set(theme));
+    // A skipped transition (another one started, page hidden) still applies
+    // the theme; its promises reject, which is expected — don't surface them.
+    vt.ready.catch(() => {});
+    vt.updateCallbackDone.catch(() => this.set(theme));
+    vt.finished.catch(() => {}).finally(() => { clearTimeout(safety); done(); });
   },
 
   isOled() {
     return this.get() === 'oled';
   }
 };
+
+// ============================================
+// Icons — one stroke icon set for the whole app
+// ============================================
+// Every page loads app.js, so UI code can call ZIcons.svg('name'). Emoji used
+// as icons in older templates are swapped for these at render time (see the
+// normaliser below) so the product never mixes emoji with line icons.
+const ZIcons = {
+  paths: {
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+    'check-circle': '<circle cx="12" cy="12" r="9"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/>',
+    'x-circle': '<circle cx="12" cy="12" r="9"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+    activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/>',
+    zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    sparkles: '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
+    loader: '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
+    star: '<path d="m12 2 3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/>',
+    bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
+    shuffle: '<path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.45-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.97a4 4 0 0 1 3.3 1.7l.5.8"/><path d="M22 18h-5.92a4 4 0 0 1-3.3-1.7l-.5-.8"/>',
+    'trend-down': '<path d="m22 17-8.5-8.5-5 5L2 7"/><path d="M16 17h6v-6"/>',
+    'trend-up': '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+    calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    refresh: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
+    home: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    'map-pin': '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+    map: '<path d="M14.1 6.1 9.9 3.9a2 2 0 0 0-1.8 0L3.6 6.2A1 1 0 0 0 3 7.1v12.3a1 1 0 0 0 1.4.9l3.7-1.9a2 2 0 0 1 1.8 0l4.2 2.2a2 2 0 0 0 1.8 0l4.5-2.3a1 1 0 0 0 .6-.9V5.1a1 1 0 0 0-1.4-.9l-3.7 1.9a2 2 0 0 1-1.8 0Z"/><path d="M15 6v15"/><path d="M9 3v15"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+    wifi: '<path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
+    radio: '<path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>',
+    puzzle: '<path d="M15.39 4.39a1 1 0 0 0 1.68-.47 2.5 2.5 0 1 1 3.01 3.01 1 1 0 0 0-.47 1.68l1.68 1.68a2.4 2.4 0 0 1 0 3.42l-1.6 1.6a1 1 0 0 1-1.68-.47 2.5 2.5 0 1 0-3.01 3.01 1 1 0 0 1 .47 1.68l-1.6 1.6a2.4 2.4 0 0 1-3.42 0l-1.68-1.68a1 1 0 0 0-1.68.47 2.5 2.5 0 1 1-3.01-3.01 1 1 0 0 0 .47-1.68L1.4 13.7a2.4 2.4 0 0 1 0-3.42l1.6-1.6a1 1 0 0 1 1.68.47 2.5 2.5 0 1 0 3.01-3.01 1 1 0 0 1-.47-1.68l1.6-1.6a2.4 2.4 0 0 1 3.42 0z"/>',
+    thermometer: '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>',
+    bug: '<path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3 3 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6 13H2"/><path d="M22 13h-4"/>',
+    cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    cog: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+    ruler: '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/>',
+    memory: '<rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    dot: '<circle cx="12" cy="12" r="5" fill="currentColor" stroke="none"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+    sunrise: '<path d="M12 2v8"/><path d="m4.93 10.93 1.41 1.41"/><path d="M2 18h2"/><path d="M20 18h2"/><path d="m19.07 10.93-1.41 1.41"/><path d="M22 22H2"/><path d="m8 6 4-4 4 4"/><path d="M16 18a4 4 0 0 0-8 0"/>',
+    eye: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
+    'eye-off': '<path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    package: '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 8.7 5 8.7-5"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/>',
+    hand: '<path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-6-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>',
+    gauge: '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>'
+  },
+
+  svg(name, size = 18, extraClass = '') {
+    const body = this.paths[name] || this.paths.info;
+    return `<svg class="z-icon ${extraClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  },
+
+  EMOJI: {
+    '🏃': 'activity', '🧘': 'user', '⚡': 'zap', '🌙': 'moon', '💤': 'moon', '✨': 'sparkles',
+    '✅': 'check-circle', '✔️': 'check', '✔': 'check', '✓': 'check', '❌': 'x-circle', '✕': 'x', '✗': 'x', '✖️': 'x',
+    '⚠️': 'alert', '⚠': 'alert', '🚨': 'alert', '🌀': 'loader', '🌟': 'star', '⭐': 'star', '🛏️': 'bed', '🛏': 'bed',
+    '🔀': 'shuffle', '📉': 'trend-down', '📈': 'trend-up', '📅': 'calendar', '🎯': 'target', '🦉': 'moon',
+    '🔄': 'refresh', '🏠': 'home', '🏡': 'home', '📍': 'map-pin', '🗺️': 'map', '🗺': 'map', '🔍': 'search',
+    '📶': 'wifi', '🌐': 'globe', '📡': 'radio', '🧩': 'puzzle', '🔥': 'thermometer', '🐞': 'bug',
+    '☁️': 'cloud', '🔌': 'plug', '⚙️': 'cog', '📐': 'ruler', 'ℹ️': 'info', 'ℹ': 'info', '🔴': 'dot', '🟢': 'dot',
+    '💡': 'zap', '🔋': 'zap', '⏰': 'clock', '⏱️': 'clock', '🕐': 'clock', '⏳': 'loader',
+    '👁️': 'eye', '👁': 'eye', '🙈': 'eye-off', '🌅': 'sunrise', '🌄': 'sunrise', '🌇': 'sunrise', '🐦': 'sunrise',
+    '☀️': 'sun', '☀': 'sun', '🌡️': 'thermometer', '🌡': 'thermometer', '🔧': 'wrench', '📌': 'map-pin',
+    '🤫': 'moon', '😴': 'moon', '🐢': 'gauge', '🏎️': 'zap', '🏎': 'zap', '📦': 'package', '📥': 'download',
+    '🖐️': 'hand', '🖐': 'hand', '👤': 'user'
+  },
+  _re: null,
+
+  get emojiPattern() {
+    if (!this._re) {
+      const keys = Object.keys(this.EMOJI).sort((a, b) => b.length - a.length)
+        .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      this._re = new RegExp(`(${keys.join('|')})\\uFE0F?\\s?`, 'gu');
+    }
+    return this._re;
+  },
+
+  /** Replace emoji inside one text node with inline SVG icons. */
+  _swapTextNode(node) {
+    const text = node.nodeValue;
+    const re = this.emojiPattern;
+    re.lastIndex = 0;
+    if (!re.test(text)) return;
+    const parent = node.parentNode;
+    if (!parent || /^(OPTION|TITLE|SCRIPT|STYLE|TEXTAREA)$/.test(parent.nodeName)) {
+      if (parent && parent.nodeName === 'OPTION') node.nodeValue = text.replace(re, '');
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(text))) {
+      if (m.index > last) frag.appendChild(document.createTextNode(text.slice(last, m.index)));
+      const key = m[1];
+      const span = document.createElement('span');
+      span.className = `z-emoji-icon z-ei-${this.EMOJI[key]}` + (key === '🔴' ? ' is-off' : key === '🟢' ? ' is-on' : '');
+      span.innerHTML = this.svg(this.EMOJI[key], 16);
+      frag.appendChild(span);
+      if (/\s$/.test(m[0])) frag.appendChild(document.createTextNode(' '));
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    parent.replaceChild(frag, node);
+  },
+
+  normalize(root) {
+    if (!root) return;
+    if (root.nodeType === Node.TEXT_NODE) { this._swapTextNode(root); return; }
+    if (root.nodeType !== Node.ELEMENT_NODE && root.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    const re = this.emojiPattern;
+    while (walker.nextNode()) {
+      re.lastIndex = 0;
+      if (re.test(walker.currentNode.nodeValue)) hits.push(walker.currentNode);
+    }
+    hits.forEach(n => this._swapTextNode(n));
+  }
+};
+window.ZIcons = ZIcons;
+
+(function startIconNormaliser() {
+  const run = () => {
+    ZIcons.normalize(document.body);
+    new MutationObserver(records => {
+      for (const r of records) {
+        if (r.type === 'characterData') ZIcons.normalize(r.target);
+        else r.addedNodes.forEach(n => ZIcons.normalize(n));
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  };
+  if (document.body) run();
+  else document.addEventListener('DOMContentLoaded', run, { once: true });
+})();
+
+// Range sliders share one look (zaylo-ui.css); --z-fill paints the filled part
+// of the track. Keep it in sync for user input and for values set from code.
+(function syncRangeFill() {
+  const update = (el) => {
+    if (!el || el.type !== 'range') return;
+    const min = el.min === '' ? 0 : Number(el.min);
+    const max = el.max === '' ? 100 : Number(el.max);
+    const pct = max > min ? ((Number(el.value) - min) / (max - min)) * 100 : 0;
+    el.style.setProperty('--z-fill', `${Math.max(0, Math.min(100, pct))}%`);
+  };
+  document.addEventListener('input', e => update(e.target), true);
+  document.addEventListener('change', e => update(e.target), true);
+  const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  if (desc && desc.set && desc.configurable) {
+    Object.defineProperty(HTMLInputElement.prototype, 'value', {
+      ...desc,
+      set(v) { desc.set.call(this, v); if (this.type === 'range') update(this); }
+    });
+  }
+  const scan = (root) => {
+    if (root && root.querySelectorAll) root.querySelectorAll('input[type="range"]').forEach(update);
+    if (root && root.matches && root.matches('input[type="range"]')) update(root);
+  };
+  const start = () => {
+    scan(document);
+    new MutationObserver(rs => rs.forEach(r => r.addedNodes.forEach(scan)))
+      .observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
+})();
+
+// ============================================
+// Accessibility semantics for custom controls
+// ============================================
+// Several controls are styled divs/buttons whose state lives in an `active`
+// class. Mirror that state into ARIA so screen readers (VoiceOver/TalkBack)
+// announce them correctly, and make div-switches keyboard operable.
+(function a11ySemantics() {
+  const PRESSABLE = '.mode-btn, .blind-quick-btn, .preset-btn, .widget-layout-choice, .gp-seg button, .sp-seg-btn, .type-btn';
+  const sync = (el) => {
+    if (!(el instanceof Element)) return;
+    if (el.matches('.toggle-mini')) {
+      if (!el.hasAttribute('role')) el.setAttribute('role', 'switch');
+      if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0');
+      el.setAttribute('aria-checked', el.classList.contains('active') ? 'true' : 'false');
+      if (!el.hasAttribute('aria-label')) {
+        const row = el.closest('.quick-row, .settings-row, .setting-item, [class*="row"]');
+        const label = row && row.querySelector('.quick-label, .settings-row-label, .setting-label, [class*="label"], [class*="title"]');
+        if (label && label.textContent.trim()) el.setAttribute('aria-label', label.textContent.trim());
+      }
+    } else if (el.matches(PRESSABLE)) {
+      el.setAttribute('aria-pressed', el.classList.contains('active') ? 'true' : 'false');
+    } else if (el.matches('.dock-btn, .sleep-tab, .gp-tab, .rescue-tab')) {
+      if (el.classList.contains('active')) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+    } else if (el.matches('.power-btn')) {
+      const card = el.closest('.device-card');
+      const name = card && card.querySelector('.device-name');
+      const on = el.classList.contains('active');
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      el.setAttribute('aria-label', `${on ? 'Turn off' : 'Turn on'} ${name ? name.textContent.trim() : 'light'}`);
+    }
+  };
+  const SELECTOR = `.toggle-mini, ${PRESSABLE}, .dock-btn, .sleep-tab, .gp-tab, .rescue-tab, .power-btn`;
+  const scan = (root) => {
+    if (!(root instanceof Element)) return;
+    if (root.matches(SELECTOR)) sync(root);
+    root.querySelectorAll(SELECTOR).forEach(sync);
+  };
+  document.addEventListener('keydown', (e) => {
+    const t = e.target;
+    if (!(t instanceof Element) || !t.matches('.toggle-mini, [role="switch"]:not(button):not(input)')) return;
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      t.click();
+    }
+  });
+  const start = () => {
+    scan(document.body);
+    new MutationObserver(records => {
+      for (const r of records) {
+        if (r.type === 'attributes') sync(r.target);
+        else r.addedNodes.forEach(scan);
+      }
+    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  };
+  if (document.body) start(); else document.addEventListener('DOMContentLoaded', start, { once: true });
+})();
+
+// ============================================
+// Device pages: explain an offline device in words, not just a red dot
+// ============================================
+(function deviceOfflineNotice() {
+  const start = () => {
+    const badge = document.getElementById('statusBadge');
+    const content = document.querySelector('.device-page .tab-content');
+    if (!badge || !content) return;
+
+    const note = document.createElement('div');
+    note.className = 'z-offline-note';
+    note.setAttribute('role', 'status');
+    note.hidden = true;
+    note.innerHTML = `
+      <span class="z-offline-ico" aria-hidden="true">${ZIcons.svg('wifi', 18)}</span>
+      <span class="z-offline-copy">
+        <strong class="z-offline-title"></strong>
+        <span>Check it has power and Wi-Fi. It reconnects on its own as soon as it can.</span>
+      </span>
+      <button type="button" class="z-offline-retry">Try again</button>`;
+    content.prepend(note);
+    note.querySelector('.z-offline-retry').addEventListener('click', () => location.reload());
+
+    let timer = null;
+    const render = () => {
+      const offline = badge.classList.contains('offline');
+      clearTimeout(timer);
+      if (!offline) {
+        note.hidden = true;
+        document.documentElement.classList.remove('z-device-offline');
+        return;
+      }
+      // Brief drops during reconnects shouldn't flash a warning.
+      timer = setTimeout(() => {
+        const title = document.getElementById('deviceTitle');
+        const name = title && title.textContent.trim() && !/X{3,}/.test(title.textContent) ? title.textContent.trim() : 'This device';
+        note.querySelector('.z-offline-title').textContent = `${name} is offline`;
+        note.hidden = false;
+        document.documentElement.classList.add('z-device-offline');
+      }, 2500);
+    };
+    render();
+    new MutationObserver(render).observe(badge, { attributes: true, attributeFilter: ['class'] });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
+})();
+
+// Remember where the last tap landed so theme reveals grow from the finger.
+document.addEventListener('pointerdown', (e) => {
+  Theme._lastPointer = { x: e.clientX, y: e.clientY, t: performance.now() };
+}, { capture: true, passive: true });
 
 // ============================================
 // Haptic Feedback Utility
@@ -218,6 +544,8 @@ const Haptic = {
   },
 
   vibrate(pattern) {
+    // Browsers refuse (and log an error) before the first tap; skip quietly.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
     if (navigator.vibrate) {
       navigator.vibrate(pattern);
     } else {
@@ -358,10 +686,10 @@ const Toast = {
     toast.className = `toast ${type}`;
 
     const icons = {
-      success: '✓',
-      error: '✕',
-      warning: '⚠',
-      info: 'ℹ'
+      success: ZIcons.svg('check', 14),
+      error: ZIcons.svg('x', 14),
+      warning: ZIcons.svg('alert', 14),
+      info: ZIcons.svg('info', 14)
     };
 
     toast.innerHTML = `
@@ -449,7 +777,7 @@ const Modal = {
       html += `
         <div class="modal-header">
           <h3 class="modal-title" id="${titleId}">${title}</h3>
-          ${showClose ? '<button class="modal-close" aria-label="Close">✕</button>' : ''}
+          ${showClose ? `<button class="modal-close" aria-label="Close">${ZIcons.svg('x', 18)}</button>` : ''}
         </div>
       `;
     }

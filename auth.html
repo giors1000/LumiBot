@@ -16,8 +16,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f3f3f5" media="(prefers-color-scheme: light)">
   <meta name="color-scheme" content="dark light">
   <meta name="format-detection" content="telephone=no">
   <meta name="mobile-web-app-capable" content="yes">
@@ -31,11 +31,10 @@
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@300;400;500;600;700;800;900&display=swap"
-    rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
 
   <!-- Styles -->
-  <link rel="stylesheet" href="styles.css?v=2.8.7">
+  <link rel="stylesheet" href="styles.css?v=2.9.0">
 
   <style>
     /* ============================================
@@ -87,7 +86,7 @@
     .ambient-orb-1 {
       width: 400px;
       height: 400px;
-      background: radial-gradient(circle, #7c3aed 0%, transparent 70%);
+      background: radial-gradient(circle, var(--accent) 0%, transparent 70%);
       top: -10%;
       left: -10%;
       animation: orbDrift1 25s ease-in-out infinite;
@@ -139,7 +138,7 @@
       background: linear-gradient(180deg, #f0f2f7 0%, #f4f6fa 60%, #ffffff 100%);
     }
     [data-theme="light"] .ambient-orb-1 {
-      background: radial-gradient(circle, rgba(124, 58, 237, 0.12) 0%, transparent 70%);
+      background: radial-gradient(circle, rgb(var(--accent-rgb) / 0.12) 0%, transparent 70%);
     }
     [data-theme="light"] .ambient-orb-2 {
       background: radial-gradient(circle, rgba(236, 72, 153, 0.08) 0%, transparent 70%);
@@ -190,8 +189,6 @@
       width: 100%;
       position: relative;
       background: var(--bg-glass);
-      backdrop-filter: blur(24px) saturate(170%);
-      -webkit-backdrop-filter: blur(24px) saturate(170%);
       border: 1px solid var(--border-glass-strong);
       border-radius: var(--radius-2xl);
       padding: 36px 24px 28px;
@@ -210,7 +207,7 @@
       background: conic-gradient(
         from var(--border-angle, 0deg),
         transparent 0%,
-        rgba(124, 58, 237, 0.35) 15%,
+        rgb(var(--accent-rgb) / 0.35) 15%,
         transparent 35%,
         rgba(236, 72, 153, 0.2) 55%,
         transparent 75%,
@@ -257,7 +254,7 @@
     .logo-emblem svg {
       width: 100%;
       height: 100%;
-      filter: drop-shadow(0 0 8px rgba(124, 58, 237, 0.3));
+      filter: drop-shadow(0 0 8px rgb(var(--accent-rgb) / 0.3));
     }
 
     .logo-ring {
@@ -297,10 +294,10 @@
     }
 
     .logo-subtitle {
-      font-size: 10.5px;
+      font-size: 12px;
       font-weight: 700;
-      letter-spacing: 2px;
-      text-transform: uppercase;
+      letter-spacing: 0;
+      text-transform: none;
       color: var(--text-tertiary);
     }
 
@@ -332,7 +329,7 @@
       height: calc(100% - 8px);
       background: var(--accent-gradient);
       border-radius: calc(var(--radius-md) - 2px);
-      box-shadow: 0 3px 12px rgba(124, 58, 237, 0.25);
+      box-shadow: 0 3px 12px rgb(var(--accent-rgb) / 0.25);
       z-index: 0;
       transition: transform 0.35s var(--spring);
     }
@@ -453,12 +450,12 @@
     .input-wrapper input:focus {
       background: rgba(255, 255, 255, 0.04);
       border-color: var(--accent);
-      box-shadow: 0 0 0 3.5px var(--accent-glow), inset 0 1px 3px rgba(0,0,0,0.08);
+      box-shadow: inset 0 1px 3px rgba(0,0,0,0.08);
     }
 
     [data-theme="light"] .input-wrapper input:focus {
       background: #ffffff;
-      box-shadow: 0 0 0 3.5px var(--accent-glow), 0 2px 6px rgba(0, 0, 0, 0.03);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
     }
 
     /* Floating label placement */
@@ -620,7 +617,6 @@
       margin-bottom: 0;
       overflow: hidden;
       transition: all 0.3s var(--spring);
-      backdrop-filter: blur(10px);
     }
     .error-message.visible {
       opacity: 1;
@@ -660,7 +656,7 @@
       position: relative;
       overflow: hidden;
       transition: transform 0.4s var(--spring), box-shadow 0.4s var(--spring), background-position 0.4s ease;
-      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      box-shadow: 0 4px 12px rgb(var(--accent-rgb) / 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.1);
       letter-spacing: 0.3px;
       -webkit-tap-highlight-color: transparent;
     }
@@ -669,12 +665,12 @@
       .submit-btn:hover:not(:disabled) {
         background-position: right center;
         transform: translateY(-2px) scale(1.02);
-        box-shadow: 0 6px 20px rgba(139, 92, 246, 0.45);
+        box-shadow: 0 6px 20px rgb(var(--accent-rgb) / 0.45);
       }
     }
     .submit-btn:active:not(:disabled) {
       transform: scale(0.95);
-      box-shadow: 0 2px 8px rgba(139, 92, 246, 0.2);
+      box-shadow: 0 2px 8px rgb(var(--accent-rgb) / 0.2);
       transition: transform 0.08s var(--premium-ease);
     }
     .submit-btn:disabled {
@@ -839,7 +835,7 @@
       align-items: center;
       justify-content: center;
       animation: successPop 0.5s var(--spring) both;
-      box-shadow: 0 0 20px var(--accent-glow);
+      box-shadow: none;
       position: relative;
     }
     @keyframes successPop {
@@ -852,7 +848,7 @@
       position: absolute;
       top: -5px; left: -5px; right: -5px; bottom: -5px;
       border-radius: 50%;
-      border: 1.5px solid rgba(139, 92, 246, 0.25);
+      border: 1.5px solid rgb(var(--accent-rgb) / 0.25);
       animation: successRingExpand 0.6s ease-out 0.2s both;
     }
     @keyframes successRingExpand {
@@ -908,8 +904,6 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
       transition: all 0.25s var(--premium-ease);
       animation: fadeIn 0.5s ease 0.8s both;
       -webkit-tap-highlight-color: transparent;
@@ -944,11 +938,11 @@
       bottom: max(16px, env(safe-area-inset-bottom, 16px));
       left: 50%;
       transform: translateX(-50%);
-      font-size: 10px;
+      font-size: 12px;
       font-weight: 700;
       color: var(--text-muted);
-      letter-spacing: 1.5px;
-      text-transform: uppercase;
+      letter-spacing: 0;
+      text-transform: none;
       pointer-events: none;
       z-index: 2;
       animation: fadeIn 0.6s ease 1s both;
@@ -985,6 +979,7 @@
       }
     }
   </style>
+    <link rel="stylesheet" href="zaylo-ui.css?v=2.9.0">
 </head>
 
 <body>
@@ -1008,42 +1003,7 @@
         <!-- Brand Emblem & Headers -->
         <div class="logo-section">
           <div class="logo-emblem">
-            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <linearGradient id="logoGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#818cf8" />
-                  <stop offset="50%" stop-color="#a78bfa" />
-                  <stop offset="100%" stop-color="#c084fc" />
-                </linearGradient>
-                <filter id="logoGlow" x="-30%" y="-30%" width="160%" height="160%">
-                  <feGaussianBlur stdDeviation="1.5" result="blur" />
-                  <feMerge>
-                    <feMergeNode in="blur" />
-                    <feMergeNode in="SourceGraphic" />
-                  </feMerge>
-                </filter>
-              </defs>
-              <rect x="12" y="12" width="40" height="40" rx="13" fill="url(#logoGrad)" filter="url(#logoGlow)" />
-              <rect x="17" y="15" width="14" height="10" rx="3.5" fill="white" opacity="0.2" />
-              <circle cx="32" cy="32" r="8.5" stroke="white" stroke-width="2.2" fill="none" opacity="0.9" class="logo-ring" />
-              <line x1="32" y1="22.5" x2="32" y2="29.5" stroke="white" stroke-width="2.5" stroke-linecap="round" opacity="0.9" />
-              <circle cx="9" cy="9" r="2.2" fill="#a78bfa" opacity="0.7">
-                <animate attributeName="opacity" values="0.3;0.9;0.3" dur="2.5s" repeatCount="indefinite" />
-              </circle>
-              <circle cx="55" cy="9" r="2.2" fill="#c084fc" opacity="0.7">
-                <animate attributeName="opacity" values="0.3;0.9;0.3" dur="2.5s" begin="0.5s" repeatCount="indefinite" />
-              </circle>
-              <circle cx="55" cy="55" r="2.2" fill="#818cf8" opacity="0.7">
-                <animate attributeName="opacity" values="0.3;0.9;0.3" dur="2.5s" begin="1.0s" repeatCount="indefinite" />
-              </circle>
-              <circle cx="9" cy="55" r="2.2" fill="#a78bfa" opacity="0.7">
-                <animate attributeName="opacity" values="0.3;0.9;0.3" dur="2.5s" begin="1.5s" repeatCount="indefinite" />
-              </circle>
-              <line x1="9" y1="9" x2="16" y2="16" stroke="#a78bfa" stroke-width="1.2" opacity="0.4" class="logo-connection-line" />
-              <line x1="55" y1="9" x2="48" y2="16" stroke="#c084fc" stroke-width="1.2" opacity="0.4" class="logo-connection-line" />
-              <line x1="55" y1="55" x2="48" y2="48" stroke="#818cf8" stroke-width="1.2" opacity="0.4" class="logo-connection-line" />
-              <line x1="9" y1="55" x2="16" y2="48" stroke="#a78bfa" stroke-width="1.2" opacity="0.4" class="logo-connection-line" />
-            </svg>
+            <img src="icon-192.png" alt="" width="64" height="64" decoding="async">
           </div>
           <h1 class="logo-title">Zaylo</h1>
           <p class="logo-subtitle">Smart Device Control</p>
@@ -1268,8 +1228,8 @@
   <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-analytics-compat.js"></script>
 
   <!-- App configurations -->
-  <script src="app.js?v=2.8.7"></script>
-  <script src="auth.js?v=2.8.7"></script>
+  <script src="app.js?v=2.9.0"></script>
+  <script src="auth.js?v=2.9.0"></script>
 
   <script>
     // ============================================

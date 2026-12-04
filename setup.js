@@ -756,7 +756,7 @@ const WifiDirectConnection = {
                             No Bluetooth? No problem. Zaylo supports direct connection via the device's high-speed Wi-Fi hotspot, perfect for Apple iOS devices.
                         </p>
                         
-                        <div style="background: var(--bg-glass-strong); border: 1px solid var(--border-glass); border-radius: 16px; padding: 16px; margin-bottom: 20px; box-shadow: var(--shadow-sm);">
+                        <div style="background: var(--bg-glass-strong); border: 1px solid var(--border-glass); border-radius: 16px; padding: 16px; margin-bottom: 20px; box-shadow:var(--shadow-sm);">
                             <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
                                 <span style="font-size: 20px; filter: drop-shadow(0 2px 4px var(--accent-glow));">📶</span>
                                 <span style="font-weight: 700; color: var(--text-primary); font-size: 15px;">Hotspot Credentials</span>
@@ -898,7 +898,7 @@ const WifiDirectConnection = {
                             <li>Open <a href="http://192.168.4.1" target="_blank" rel="noopener" style="color: var(--accent-light); font-weight: 700;">http://192.168.4.1</a> and connect the blind to your home Wi-Fi there. Note the <strong>Device&nbsp;ID</strong> shown at the top.</li>
                             <li>Rejoin your home Wi-Fi, come back here, and enter that Device&nbsp;ID below.</li>
                         </ol>
-                        <label style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.05em;">Device ID</label>
+                        <label style="font-size: 12px; font-weight: 700; color: var(--text-tertiary); text-transform:none; letter-spacing:0;">Device ID</label>
                         <input type="text" id="portalDeviceId" placeholder="e.g. A1B2C3 or A1B2C3D4E5F6" maxlength="12" autocomplete="off"
                                style="width: 100%; margin-top: 6px; padding: 12px; border-radius: 10px; border: 1px solid var(--border-glass); background: var(--bg-glass); color: var(--text-primary); font-size: 15px; font-family: ui-monospace, monospace; text-transform: uppercase;">
                         <p style="font-size: 12px; color: var(--text-tertiary); margin-top: 10px; line-height: 1.4;">
@@ -2224,7 +2224,7 @@ const SP_AUTOMATIONS = [
         ]
     },
     {
-        key: 'autoNight', rule: 'nightLock', name: 'Night Lock', accent: '#6366f1',
+        key: 'autoNight', rule: 'nightLock', name: 'Night Lock', accent: 'var(--accent)',
         icon: SP_ICONS.moon, tagline: 'Secure your room every night',
         desc: 'A dependable bedtime routine — your blinds are guaranteed closed by a set time each night, even on the evenings you forget.',
         short: 'Closes the blinds at a set time',

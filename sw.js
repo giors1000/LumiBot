@@ -1,4 +1,4 @@
-const APP_VERSION = '2.8.7';
+const APP_VERSION = '2.9.0';
 const CACHE_NAME = `zaylo-v${APP_VERSION}`;
 const NETWORK_FIRST_EXTENSIONS = new Set(['.html', '.js', '.css']);
 const REQUIRED_ASSETS = [
@@ -8,6 +8,7 @@ const REQUIRED_ASSETS = [
     './groups.html',
     './groups.js',
     './styles.css',
+    './zaylo-ui.css',
     './app.js',
     './manifest.json',
     './auth.html',

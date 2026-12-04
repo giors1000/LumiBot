@@ -16,12 +16,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
-    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f3f3f5" media="(prefers-color-scheme: light)">
     <meta name="color-scheme" content="dark light">
     <meta name="format-detection" content="telephone=no">
     <meta name="mobile-web-app-capable" content="yes">
-    <title>Zaylo - Developer Options</title>
+    <title>Diagnostics · Zaylo</title>
     <meta name="description" content="Advanced diagnostics and developer tools for Zaylo devices">
     <link rel="icon" type="image/png" href="icon-192.png">
     <link rel="apple-touch-icon" href="icon-512.png">
@@ -30,7 +30,7 @@
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
     <!-- Guaranteed App-Level Scrolling Override -->
     <style>
         /* Lock the body entirely */
@@ -63,8 +63,9 @@
     </style>
 
     <!-- Styles -->
-    <link rel="stylesheet" href="styles.css?v=2.8.7">
-    <link rel="stylesheet" href="diagnostics.css?v=2.8.7">
+    <link rel="stylesheet" href="styles.css?v=2.9.0">
+    <link rel="stylesheet" href="diagnostics.css?v=2.9.0">
+    <link rel="stylesheet" href="zaylo-ui.css?v=2.9.0">
 </head>
 
 <body>
@@ -84,7 +85,7 @@
                     </svg>
                 </button>
                 <div class="floating-squircle title-squircle">
-                    <h1 class="device-title">Developer Options</h1>
+                    <h1 class="device-title">Diagnostics</h1>
                 </div>
             </div>
             
@@ -103,7 +104,7 @@
                 <div class="glass-card settings-card">
                     <div class="settings-row">
                         <div class="settings-row-left"><span class="settings-row-label">Device ID</span></div>
-                        <div class="settings-row-value"><span id="val-deviceId" style="font-family: 'Roboto Mono', monospace; font-size: 12px;">--</span></div>
+                        <div class="settings-row-value"><span id="val-deviceId" style="font-family: var(--font-mono); font-size: 12px">--</span></div>
                     </div>
                     <div class="settings-row">
                         <div class="settings-row-left"><span class="settings-row-label">MQTT Status</span></div>
@@ -193,14 +194,14 @@
                     <span class="section-chevron"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
                 </div>
                 <div class="section-body" id="body-memory">
-                    <div class="glass-card stat-card span-2" style="margin-bottom: var(--spacing-md);">
+                    <div class="glass-card stat-card span-2" style="margin-bottom: var(--spacing-md)">
                         <div class="progress-container">
                             <div class="progress-info">
                                 <span class="stat-label">Heap Usage</span>
                                 <span class="stat-sub" id="val-heapUsage">-- / -- KB</span>
                             </div>
                             <div class="progress-bar-bg">
-                                <div class="progress-bar-fill" id="val-memBar" style="width: 0%;"></div>
+                                <div class="progress-bar-fill" id="val-memBar" style="width: 0%"></div>
                             </div>
                         </div>
                     </div>
@@ -264,14 +265,14 @@
                             <div class="settings-row-left">
                                 <span class="settings-row-label">Signal (RSSI)</span>
                             </div>
-                            <div class="settings-row-value" style="gap: 10px;">
+                            <div class="settings-row-value" style="gap: 10px">
                                 <span id="val-rssi">-- dBm</span>
                                 <div class="signal-bars" id="val-signalBars">
-                                    <div class="signal-bar" style="height: 4px;"></div>
-                                    <div class="signal-bar" style="height: 8px;"></div>
-                                    <div class="signal-bar" style="height: 12px;"></div>
-                                    <div class="signal-bar" style="height: 16px;"></div>
-                                    <div class="signal-bar" style="height: 20px;"></div>
+                                    <div class="signal-bar" style="height: 4px"></div>
+                                    <div class="signal-bar" style="height: 8px"></div>
+                                    <div class="signal-bar" style="height: 12px"></div>
+                                    <div class="signal-bar" style="height: 16px"></div>
+                                    <div class="signal-bar" style="height: 20px"></div>
                                 </div>
                             </div>
                         </div>
@@ -297,11 +298,11 @@
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">MAC Address</span></div>
-                            <div class="settings-row-value"><span id="val-mac" style="font-size: 12px; font-family: 'Roboto Mono', monospace;">--</span></div>
+                            <div class="settings-row-value"><span id="val-mac" style="font-size: 12px; font-family: var(--font-mono)">--</span></div>
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">BSSID</span></div>
-                            <div class="settings-row-value"><span id="val-bssid" style="font-size: 11px;">--</span></div>
+                            <div class="settings-row-value"><span id="val-bssid" style="font-size: 11px">--</span></div>
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">TX Power</span></div>
@@ -317,7 +318,7 @@
                         </div>
                     </div>
                     <!-- WiFi History Log -->
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">WiFi Event Log</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">WiFi Event Log</h2>
                     <div class="glass-card code-card" id="wifiHistoryLog">
                         <div class="code-line"><span class="c-info">Waiting for data...</span></div>
                     </div>
@@ -363,14 +364,14 @@
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Publish OK</span></div>
-                            <div class="settings-row-value"><span id="val-pubSuccess" style="color: var(--success);">0</span></div>
+                            <div class="settings-row-value"><span id="val-pubSuccess" style="color: var(--success)">0</span></div>
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Publish Fail</span></div>
-                            <div class="settings-row-value"><span id="val-pubFail" style="color: var(--danger);">0</span></div>
+                            <div class="settings-row-value"><span id="val-pubFail" style="color: var(--danger)">0</span></div>
                         </div>
                     </div>
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">MQTT Event Log</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">MQTT Event Log</h2>
                     <div class="glass-card code-card" id="mqttHistoryLog">
                         <div class="code-line"><span class="c-info">Waiting for data...</span></div>
                     </div>
@@ -380,7 +381,7 @@
             <!-- ═══════════════════════════════════════════
                  STEPPER MOTOR DIAGNOSTICS (Hidden by default)
                  ═══════════════════════════════════════════ -->
-            <div class="settings-section" id="section-stepper" style="display: none;">
+            <div class="settings-section" id="section-stepper" style="display: none">
                 <div class="section-head" data-section="stepper">
                     <div class="section-head-left">
                         <span class="section-icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"/><path d="m17 5-5-3-5 3"/><path d="m7 19 5 3 5-3"/></svg></span>
@@ -422,7 +423,7 @@
                             <div class="settings-row-value"><span id="val-stepperCalibrated">--</span></div>
                         </div>
                     </div>
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">Movement History</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">Movement History</h2>
                     <div class="glass-card code-card" id="stepperHistoryLog">
                         <div class="code-line"><span class="c-info">Waiting for data...</span></div>
                     </div>
@@ -432,7 +433,7 @@
             <!-- ═══════════════════════════════════════════
                  TOUCH SENSOR
                  ═══════════════════════════════════════════ -->
-            <div class="settings-section" id="section-touch" style="display: none;">
+            <div class="settings-section" id="section-touch" style="display: none">
                 <div class="section-head" data-section="touch">
                     <div class="section-head-left">
                         <span class="section-icon"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4l3 3"/></svg></span>
@@ -496,7 +497,7 @@
                         </div>
                     </div>
                     <!-- Toggle Source Breakdown -->
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">Toggle Sources</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">Toggle Sources</h2>
                     <div class="glass-card">
                         <div class="source-breakdown" id="sourceBreakdown">
                             <div class="source-item"><span class="source-count" id="val-srcTouch">0</span><span class="source-label">Touch</span></div>
@@ -507,7 +508,7 @@
                         </div>
                     </div>
                     <!-- Light Toggle History -->
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">Toggle History</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">Toggle History</h2>
                     <div class="glass-card code-card" id="lightHistoryLog">
                         <div class="code-line"><span class="c-info">Waiting for data...</span></div>
                     </div>
@@ -581,7 +582,7 @@
                         </div>
                     </div>
                     <!-- Gate Energy Visualization -->
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">Gate Energies</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">Gate Energies</h2>
                     <div class="glass-card">
                         <div class="gate-grid" id="gateGrid">
                             <!-- JS inserts 9 gate columns -->
@@ -592,7 +593,7 @@
                         </div>
                     </div>
                     <!-- Detection Config -->
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">Detection Config</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">Detection Config</h2>
                     <div class="glass-card settings-card">
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Entry Margin (Move)</span></div>
@@ -620,7 +621,7 @@
                         </div>
                     </div>
                     <!-- Radar State History -->
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">State Transitions</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">State Transitions</h2>
                     <div class="glass-card code-card" id="radarStateLog">
                         <div class="code-line"><span class="c-info">Waiting for data...</span></div>
                     </div>
@@ -661,7 +662,7 @@
                             <div class="settings-row-value"><span id="val-manualTimeRemain">--</span></div>
                         </div>
                     </div>
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">Mode History</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">Mode History</h2>
                     <div class="glass-card code-card" id="modeHistoryLog">
                         <div class="code-line"><span class="c-info">Waiting for data...</span></div>
                     </div>
@@ -685,7 +686,7 @@
                             <!-- JS populates -->
                         </div>
                     </div>
-                    <div class="glass-card settings-card" style="margin-top: var(--spacing-md);">
+                    <div class="glass-card settings-card" style="margin-top: var(--spacing-md)">
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Day Idle</span></div>
                             <div class="settings-row-value"><span id="val-dayIdleEnabled">--</span></div>
@@ -696,7 +697,7 @@
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Linked Device</span></div>
-                            <div class="settings-row-value"><span id="val-linkedDevice" style="font-size: 12px;">--</span></div>
+                            <div class="settings-row-value"><span id="val-linkedDevice" style="font-size: 12px">--</span></div>
                         </div>
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Current Time</span></div>
@@ -725,20 +726,20 @@
                     <div class="glass-card settings-card" id="zaylo-adv-settings">
                         <div class="settings-row">
                             <div class="settings-row-left"><span class="settings-row-label">Night Lock Timeout</span></div>
-                            <div class="settings-row-value"><input type="number" id="input-nightLockTimeout" value="15" min="1" max="1440" style="width: 60px; text-align: center; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px;"> <span style="color:var(--text-secondary); font-size:12px;">min</span></div>
+                            <div class="settings-row-value"><input type="number" id="input-nightLockTimeout" aria-label="Night lock timeout in minutes" inputmode="numeric" class="z-inline-num" value="15" min="1" max="1440" style="width: 60px; text-align: center; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px"> <span style="color:var(--text-secondary); font-size:12px">min</span></div>
                         </div>
                     </div>
-                    <div class="glass-card settings-card" id="stepper-adv-settings" style="display: none;">
+                    <div class="glass-card settings-card" id="stepper-adv-settings" style="display: none">
                         <div class="settings-row">
                             <div class="settings-row-left">
                                 <span class="settings-row-label">Sunset Offset</span>
                                 <span class="settings-row-sublabel">Close earlier/later than sunset</span>
                             </div>
-                            <div class="settings-row-value"><input type="number" id="input-sunsetOffset" value="0" min="-120" max="120" step="5" style="width: 60px; text-align: center; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px;"> <span style="color:var(--text-secondary); font-size:12px;">min</span></div>
+                            <div class="settings-row-value"><input type="number" id="input-sunsetOffset" aria-label="Sunset offset in minutes" inputmode="numeric" class="z-inline-num" value="0" min="-120" max="120" step="5" style="width: 60px; text-align: center; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 6px; padding: 4px"> <span style="color:var(--text-secondary); font-size:12px">min</span></div>
                         </div>
                     </div>
-                    <div style="margin-top: 10px; text-align: right;">
-                        <button class="btn btn-primary" id="saveAdvSettingsBtn" style="padding: 8px 16px; font-size: 13px;">Send Adjustments</button>
+                    <div style="margin-top: 10px; text-align: right">
+                        <button class="btn btn-primary" id="saveAdvSettingsBtn" style="padding: 8px 16px; font-size: 13px">Send Adjustments</button>
                     </div>
                 </div>
             </div>
@@ -761,7 +762,7 @@
                             <div class="settings-row-value"><span class="highlight-val" id="val-screenWakes">0</span></div>
                         </div>
                     </div>
-                    <h2 class="section-title" style="margin-top: var(--spacing-md);">Input History</h2>
+                    <h2 class="section-title" style="margin-top: var(--spacing-md)">Input History</h2>
                     <div class="glass-card code-card" id="inputHistoryLog">
                         <div class="code-line"><span class="c-info">Waiting for data...</span></div>
                     </div>
@@ -780,7 +781,7 @@
                     <span class="section-chevron"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
                 </div>
                 <div class="section-body" id="body-events">
-                    <div class="glass-card code-card" id="generalEventLog" style="max-height: 350px;">
+                    <div class="glass-card code-card" id="generalEventLog" style="max-height: 350px">
                         <div class="code-line"><span class="c-info">Waiting for data...</span></div>
                     </div>
                 </div>
@@ -820,7 +821,7 @@
                         <span class="btn-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" x2="12" y1="2" y2="12"/></svg></span>
                         Reboot
                     </button>
-                    <button class="btn btn-secondary btn-full" id="demoBtn" style="background: rgba(124, 58, 237, 0.08); border-color: rgba(124, 58, 237, 0.2); color: var(--accent);">
+                    <button class="btn btn-secondary btn-full" id="demoBtn" style="background: rgb(var(--accent-rgb) / 0.08); border-color: rgb(var(--accent-rgb) / 0.2); color: var(--accent)">
                         <span class="btn-icon"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/><line x1="10" x2="8" y1="9" y2="9"/></svg></span>
                         Load Demo Data
                     </button>
@@ -835,7 +836,7 @@
 
     <!-- Auto-Refresh Bar -->
     <div class="auto-refresh-bar" id="autoRefreshBar">
-        <div class="fill" id="autoRefreshFill" style="width: 0%;"></div>
+        <div class="fill" id="autoRefreshFill" style="width: 0%"></div>
     </div>
     
     <!-- Scripts -->
@@ -844,12 +845,12 @@
     <script src="https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore-compat.js"></script>
     <script src="paho-mqtt.min.js"></script>
 
-    <script src="app.js?v=2.8.7"></script>
-    <script src="auth.js?v=2.8.7"></script>
-    <script src="runtime-config.js?v=2.8.7"></script>
-    <script src="mqtt.js?v=2.8.7"></script>
-    <script src="device-service.js?v=2.8.7"></script>
-    <script src="state-store.js?v=2.8.7"></script>
-    <script src="diagnostics.js?v=2.8.7"></script>
+    <script src="app.js?v=2.9.0"></script>
+    <script src="auth.js?v=2.9.0"></script>
+    <script src="runtime-config.js?v=2.9.0"></script>
+    <script src="mqtt.js?v=2.9.0"></script>
+    <script src="device-service.js?v=2.9.0"></script>
+    <script src="state-store.js?v=2.9.0"></script>
+    <script src="diagnostics.js?v=2.9.0"></script>
 </body>
 </html>

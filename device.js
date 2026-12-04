@@ -682,7 +682,10 @@ function updateUI(state, incomingMode = undefined) {
         powerBtn.classList.toggle('active', light);
     }
     if (powerLabel) {
-        powerLabel.textContent = light ? 'ON' : 'OFF';
+        powerLabel.textContent = state.lampActuation === 'fault' ? 'SERVO FAULT' :
+            state.lampActuation === 'recovery_pending' ? 'CHECK SWITCH' :
+            state.lampActuation === 'preview' ? 'PREVIEW' :
+            state.lampActuation === 'moving' ? 'SWITCHING' : (light ? 'ON' : 'OFF');
         powerLabel.classList.toggle('active', light);
     }
     if (switchInner) {
@@ -1192,12 +1195,12 @@ function updatePresenceIndicators(state) {
 
     if (motionValue) {
         motionValue.textContent = state.motion ? 'Active' : 'None';
-        motionValue.classList.toggle('active', state.motion);
+        motionValue.classList.toggle('active', !!state.motion);
     }
 
     if (stillValue) {
         stillValue.textContent = state.still ? 'Yes' : 'No';
-        stillValue.classList.toggle('active', state.still);
+        stillValue.classList.toggle('active', !!state.still);
     }
 }
 
@@ -2499,6 +2502,16 @@ function switchTab(tabName) {
     updateDockPill();
 }
 
+// Dock slots are sized in CSS (labelled tabs); measure instead of assuming 52px.
+function measureDockSlot() {
+    const btn = document.querySelector('.dock-btn');
+    const w = btn ? btn.getBoundingClientRect().width : 0;
+    const slot = w > 0 ? w : 52;
+    if (typeof pillDragState !== 'undefined') pillDragState.buttonWidth = slot;
+    return slot;
+}
+window.addEventListener('resize', () => { if (typeof updateDockPill === 'function') updateDockPill(false); });
+
 function updateDockPill(animate = true) {
     const pill = document.getElementById('dockPill');
     const activeBtn = document.querySelector('.dock-btn.active');
@@ -2507,9 +2520,7 @@ function updateDockPill(animate = true) {
 
     const buttons = Array.from(document.querySelectorAll('.dock-btn'));
     const index = buttons.indexOf(activeBtn);
-
-    // Each button is 52px wide
-    const targetX = index * 52;
+    const targetX = index * measureDockSlot();
 
     if (animate) {
         pill.style.transition = '';
@@ -2610,6 +2621,7 @@ function setupDraggablePill() {
 function handlePillDragStart(e) {
     const pill = document.getElementById('dockPill');
     if (!pill) return;
+    measureDockSlot();
 
     // Prevent default to stop text selection and scrolling
     e.preventDefault();
@@ -3142,8 +3154,12 @@ function setupControlHandlers() {
             await MQTTClient.publishControlAndConfirm(
                 DeviceState.deviceId,
                 { light: newState, commandId: createCommandId() },
-                (state, meta) => Array.isArray(meta.fields) &&
-                    meta.fields.includes('light') && state.light === newState,
+                (state, meta) => {
+                    if (!Array.isArray(meta.fields) || !meta.fields.includes('light')) return false;
+                    if (state.lampActuation === 'fault') throw new Error('The switch servo could not move');
+                    return state.lampActuation !== 'recovery_pending' &&
+                        state.lampActuation !== 'preview' && state.light === newState;
+                },
                 { timeoutMs: DEVICE_CONFIRM_TIMEOUT_MS, requireLive: true, refreshState: true }
             );
             Haptic.medium();
@@ -3414,7 +3430,7 @@ function setupSettingHandlers() {
                         <div class="tz-option ${currentTz === tz.id ? 'active' : ''}" 
                              data-tz="${tz.id}"
                              style="padding: 12px 16px; border-radius: var(--radius-md); 
-                                    background: ${currentTz === tz.id ? 'rgba(124, 58, 237, 0.15)' : 'var(--bg-glass)'}; 
+                                    background: ${currentTz === tz.id ? 'rgb(var(--accent-rgb) / 0.15)' : 'var(--bg-glass)'}; 
                                     border: 1px solid ${currentTz === tz.id ? 'var(--accent)' : 'var(--border-glass)'};
                                     color: ${currentTz === tz.id ? 'var(--text-primary)' : 'var(--text-secondary)'};
                                     cursor: pointer; transition: all 0.2s ease; display: flex; justify-content: space-between; align-items: center;">
@@ -3459,7 +3475,7 @@ function setupSettingHandlers() {
                     selectedTz = opt.dataset.tz;
                     options.forEach(o => {
                         const isSelected = o === opt;
-                        o.style.background = isSelected ? 'rgba(124, 58, 237, 0.15)' : 'var(--bg-glass)';
+                        o.style.background = isSelected ? 'rgb(var(--accent-rgb) / 0.15)' : 'var(--bg-glass)';
                         o.style.borderColor = isSelected ? 'var(--accent)' : 'var(--border-glass)';
                         o.style.color = isSelected ? 'var(--text-primary)' : 'var(--text-secondary)';
                         o.querySelector('span').style.fontWeight = isSelected ? '600' : '500';
@@ -3935,7 +3951,7 @@ function setupSettingHandlers() {
                         📶
                     </div>
                     <div style="flex: 1;">
-                        <div style="font-size: var(--font-size-xs); color: var(--success-light); font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;">Current Network</div>
+                        <div style="font-size: var(--font-size-xs); color: var(--success-light); font-weight: 600; text-transform:none; letter-spacing:0;">Current Network</div>
                         <div style="font-size: var(--font-size-lg); font-weight: 600; color: var(--text-primary); margin-bottom: 2px;">${Utils.escapeHtml(currentSSID)}</div>
                         <div style="display: flex; align-items: center; gap: 6px; font-size: var(--font-size-sm); color: var(--text-secondary);">
                             <span>Signal: ${rssi}dBm</span>
@@ -4460,9 +4476,9 @@ function setupServoCalibration_Legacy(configKey, title, displayId, emoji) { // L
                         </div>
                     </div>
                 </div>
-                <div style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(139, 92, 246, 0.05)); 
+                <div style="background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.1), rgb(var(--accent-rgb) / 0.05)); 
                             border-radius: var(--radius-md); padding: var(--spacing-sm) var(--spacing-md); 
-                            margin-top: var(--spacing-md); border: 1px solid rgba(99, 102, 241, 0.2);
+                            margin-top: var(--spacing-md); border: 1px solid rgb(var(--accent-rgb) / 0.2);
                             font-size: var(--font-size-sm); color: var(--text-secondary);">
                     🔧 <strong>Tip:</strong> Use the Test button to preview the angle on the device.
                 </div>
@@ -4603,9 +4619,9 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                     flex-direction: column;
                     align-items: center;
                     padding: var(--spacing-xl) var(--spacing-lg);
-                    background: radial-gradient(ellipse at center, rgba(99, 102, 241, 0.12) 0%, transparent 70%);
+                    background: radial-gradient(ellipse at center, rgb(var(--accent-rgb) / 0.12) 0%, transparent 70%);
                     border-radius: var(--radius-2xl);
-                    border: 1px solid rgba(99, 102, 241, 0.2);
+                    border: 1px solid rgb(var(--accent-rgb) / 0.2);
                     overflow: hidden;
                 }
                 
@@ -4613,7 +4629,7 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                     content: '';
                     position: absolute;
                     inset: 0;
-                    background: linear-gradient(180deg, transparent 0%, rgba(99, 102, 241, 0.05) 100%);
+                    background: linear-gradient(180deg, transparent 0%, rgb(var(--accent-rgb) / 0.05) 100%);
                     pointer-events: none;
                 }
                 
@@ -4626,7 +4642,7 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                 .servo-svg {
                     width: 100%;
                     height: 100%;
-                    filter: drop-shadow(0 8px 24px rgba(99, 102, 241, 0.3));
+                    filter: drop-shadow(0 8px 24px rgb(var(--accent-rgb) / 0.3));
                 }
                 
                 /* Degree markers */
@@ -4654,7 +4670,7 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                 
                 .servo-arm-piece {
                     fill: url(#armGradient);
-                    filter: drop-shadow(0 2px 6px rgba(99, 102, 241, 0.5));
+                    filter: drop-shadow(0 2px 6px rgb(var(--accent-rgb) / 0.5));
                 }
                 
                 .servo-arm-hole {
@@ -4694,8 +4710,7 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                 .angle-label {
                     font-size: var(--font-size-sm);
                     color: var(--text-tertiary);
-                    text-transform: uppercase;
-                    letter-spacing: 1px;
+                    text-transform:none; letter-spacing:0;
                 }
                 
                 /* === CONTROLS SECTION === */
@@ -4720,7 +4735,7 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                     -webkit-appearance: none;
                     background: linear-gradient(90deg, 
                         rgba(239, 68, 68, 0.3) 0%, 
-                        rgba(99, 102, 241, 0.5) 50%, 
+                        rgb(var(--accent-rgb) / 0.5) 50%, 
                         rgba(34, 197, 94, 0.3) 100%);
                     border-radius: 6px;
                     outline: none;
@@ -4735,9 +4750,8 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                     background: var(--accent);
                     border-radius: 50%;
                     cursor: grab;
-                    box-shadow: 
-                        0 4px 12px rgba(99, 102, 241, 0.5),
-                        0 0 0 4px rgba(99, 102, 241, 0.2),
+                    box-shadow:0 4px 12px rgb(var(--accent-rgb) / 0.5),
+                        0 0 0 4px rgb(var(--accent-rgb) / 0.2),
                         inset 0 2px 4px rgba(255,255,255,0.3);
                     transition: transform 0.15s ease, box-shadow 0.15s ease;
                 }
@@ -4795,7 +4809,7 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                 .angle-input:focus {
                     outline: none;
                     border-color: var(--accent);
-                    box-shadow: 0 0 0 4px rgba(99, 102, 241, 0.15);
+                    box-shadow:0 0 0 4px rgb(var(--accent-rgb) / 0.15);
                 }
                 
                 .angle-input-label {
@@ -4830,7 +4844,7 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                 }
                 
                 .preset-btn.active {
-                    background: linear-gradient(135deg, rgba(99, 102, 241, 0.3), rgba(139, 92, 246, 0.2));
+                    background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.3), rgb(var(--accent-rgb) / 0.2));
                     border-color: var(--accent);
                     color: var(--accent);
                 }
@@ -4842,7 +4856,7 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                     justify-content: center;
                     gap: var(--spacing-sm);
                     padding: var(--spacing-lg);
-                    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+                    background: linear-gradient(135deg, var(--accent), var(--accent));
                     border: none;
                     border-radius: var(--radius-xl);
                     color: white;
@@ -4850,12 +4864,12 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                     font-weight: 600;
                     cursor: pointer;
                     transition: all 0.2s ease;
-                    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4);
+                    box-shadow:0 4px 16px rgb(var(--accent-rgb) / 0.4);
                 }
                 
                 .test-btn-primary:hover {
                     transform: translateY(-2px);
-                    box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+                    box-shadow:0 6px 20px rgb(var(--accent-rgb) / 0.5);
                 }
                 
                 .test-btn-primary:active {
@@ -4867,8 +4881,8 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                 }
                 
                 @keyframes pulse-glow {
-                    0%, 100% { box-shadow: 0 4px 16px rgba(99, 102, 241, 0.4); }
-                    50% { box-shadow: 0 4px 30px rgba(99, 102, 241, 0.8); }
+                    0%, 100% { box-shadow:0 4px 16px rgb(var(--accent-rgb) / 0.4); }
+                    50% { box-shadow:0 4px 30px rgb(var(--accent-rgb) / 0.8); }
                 }
                 
                 /* Quick test buttons */
@@ -4943,8 +4957,8 @@ function setupServoCalibration(settingId, title, displayId, emoji) {
                         <svg class="servo-svg" viewBox="0 0 200 200">
                             <defs>
                                 <linearGradient id="armGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" style="stop-color:#6366f1"/>
-                                    <stop offset="100%" style="stop-color:#8b5cf6"/>
+                                    <stop offset="0%" style="stop-color:var(--accent)"/>
+                                    <stop offset="100%" style="stop-color:var(--accent)"/>
                                 </linearGradient>
                             </defs>
                             
@@ -5194,12 +5208,12 @@ function setupServoSpeedUI() {
                 }
                 .speed-preset-btn:hover {
                     background: var(--bg-glass-strong);
-                    border-color: rgba(99, 102, 241, 0.3);
+                    border-color: rgb(var(--accent-rgb) / 0.3);
                 }
                 .speed-preset-btn.active {
-                    background: linear-gradient(135deg, rgba(99, 102, 241, 0.15), rgba(139, 92, 246, 0.1));
+                    background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.15), rgb(var(--accent-rgb) / 0.1));
                     border-color: var(--accent);
-                    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+                    box-shadow:0 0 0 3px rgb(var(--accent-rgb) / 0.1);
                 }
                 .speed-preset-icon {
                     font-size: 1.8em;
@@ -5213,8 +5227,8 @@ function setupServoSpeedUI() {
                     flex-shrink: 0;
                 }
                 .speed-preset-btn.active .speed-preset-icon {
-                    background: linear-gradient(135deg, var(--accent), #8b5cf6);
-                    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+                    background: linear-gradient(135deg, var(--accent), var(--accent));
+                    box-shadow:0 4px 12px rgb(var(--accent-rgb) / 0.4);
                 }
                 .speed-preset-info {
                     flex: 1;
@@ -5294,8 +5308,8 @@ function setupServoSpeedUI() {
                     appearance: none;
                     -webkit-appearance: none;
                     background: linear-gradient(90deg, 
-                        rgba(99, 102, 241, 0.3) 0%, 
-                        rgba(99, 102, 241, 0.8) 100%);
+                        rgb(var(--accent-rgb) / 0.3) 0%, 
+                        rgb(var(--accent-rgb) / 0.8) 100%);
                     border-radius: 6px;
                     outline: none;
                     cursor: pointer;
@@ -5308,9 +5322,8 @@ function setupServoSpeedUI() {
                     background: var(--accent);
                     border-radius: 50%;
                     cursor: grab;
-                    box-shadow: 
-                        0 4px 12px rgba(99, 102, 241, 0.5),
-                        0 0 0 4px rgba(99, 102, 241, 0.2),
+                    box-shadow:0 4px 12px rgb(var(--accent-rgb) / 0.5),
+                        0 0 0 4px rgb(var(--accent-rgb) / 0.2),
                         inset 0 2px 4px rgba(255,255,255,0.3);
                     transition: transform 0.15s ease, box-shadow 0.15s ease;
                 }
@@ -5556,9 +5569,9 @@ function setupSettingPicker(settingId, configKey, values, formatFn, displayId, o
                     </div>
                 </div>
                 ${meta.tip ? `
-                    <div style="background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(139, 92, 246, 0.05)); 
+                    <div style="background: linear-gradient(135deg, rgb(var(--accent-rgb) / 0.1), rgb(var(--accent-rgb) / 0.05)); 
                                 border-radius: var(--radius-md); padding: var(--spacing-sm) var(--spacing-md); 
-                                margin-top: var(--spacing-md); border: 1px solid rgba(99, 102, 241, 0.2);
+                                margin-top: var(--spacing-md); border: 1px solid rgb(var(--accent-rgb) / 0.2);
                                 font-size: var(--font-size-sm); color: var(--text-secondary);">
                         ${meta.tip}
                     </div>
@@ -6292,7 +6305,7 @@ function showOfflineOverlay() {
         z-index: 9998;
         font-size: 14px;
         font-weight: 500;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        box-shadow:0 4px 12px rgba(0, 0, 0, 0.3);
         animation: offlineSlideDown 0.3s ease-out;
     `;
     if (!document.getElementById('offlineOverlayStyles')) {
@@ -6369,3 +6382,31 @@ if (typeof module !== 'undefined' && module.exports) {
         requestStandardModeTransition
     };
 }
+
+// ============================================
+// Mode explanation — one plain-language line under the mode picker.
+// Observes the buttons' `active` class so every code path that changes the
+// mode (live state, optimistic taps, rollbacks) keeps the text in sync.
+// ============================================
+(function setupModeHint() {
+    const HINTS = {
+        0: 'Turns on when someone comes in, and off once the room has been empty for a while.',
+        1: 'You\u2019re in control. Switches back to Auto when the manual timer runs out.',
+        4: 'Motion is ignored \u2014 the light stays as you leave it. Touch, app and voice still work.',
+        3: 'Night mode: motion is ignored and your sleep is tracked until your alarm.'
+    };
+    const start = () => {
+        const grid = document.getElementById('modeGrid');
+        const hint = document.getElementById('modeHint');
+        if (!grid || !hint) return;
+        const render = () => {
+            const active = grid.querySelector('.mode-btn.active');
+            const text = active ? (HINTS[active.dataset.mode] || '') : 'Waiting for the light to report its mode\u2026';
+            if (hint.textContent !== text) hint.textContent = text;
+        };
+        render();
+        new MutationObserver(render).observe(grid, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+    else start();
+})();
