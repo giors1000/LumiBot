@@ -1725,13 +1725,13 @@
       }
       // light sequential subscribe to avoid packet floods
       (function sub(i) {
-        if (!MQTTClient.connected || i >= ids.length) { setTimeout(() => ConfigPush.flush(), 600); return; }
+        if (!MQTTClient.connected || i >= ids.length) { setTimeout(() => ConfigPush.flush(), 150); return; }
         const id = ids[i];
         if (/^[A-F0-9]+$/.test(id)) {
           try { MQTTClient.subscribeDevice(id); } catch (e) {}
-          setTimeout(() => { if (MQTTClient.connected) MQTTClient.publishControl(id, { command: 'getState' }); }, 140);
+          setTimeout(() => { if (MQTTClient.connected) MQTTClient.publishControl(id, { command: 'getState' }); }, 40);
         }
-        setTimeout(() => sub(i + 1), 220);
+        setTimeout(() => sub(i + 1), 50);
       })(0);
       renderHero();
     });

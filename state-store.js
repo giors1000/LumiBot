@@ -75,16 +75,19 @@ const StateStore = (function () {
                 stateCache[deviceId] = {};
             }
 
+            const cur = stateCache[deviceId];
+            const hasSleepUpdate = Object.prototype.hasOwnProperty.call(newState, 'sleepHistory') ||
+                Object.prototype.hasOwnProperty.call(newState, 'sleepHistoryTombstones');
             const previousState = {
-                ...stateCache[deviceId],
-                config: stateCache[deviceId].config ? { ...stateCache[deviceId].config } : undefined,
-                rules: stateCache[deviceId].rules ? { ...stateCache[deviceId].rules } : undefined,
-                sleepHistory: Array.isArray(stateCache[deviceId].sleepHistory)
-                    ? stateCache[deviceId].sleepHistory.map(entry => ({ ...entry }))
-                    : stateCache[deviceId].sleepHistory,
-                sleepHistoryTombstones: Array.isArray(stateCache[deviceId].sleepHistoryTombstones)
-                    ? stateCache[deviceId].sleepHistoryTombstones.map(entry => ({ ...entry }))
-                    : stateCache[deviceId].sleepHistoryTombstones
+                ...cur,
+                config: cur.config ? { ...cur.config } : undefined,
+                rules: cur.rules ? { ...cur.rules } : undefined,
+                sleepHistory: hasSleepUpdate && Array.isArray(cur.sleepHistory)
+                    ? cur.sleepHistory.map(entry => ({ ...entry }))
+                    : cur.sleepHistory,
+                sleepHistoryTombstones: hasSleepUpdate && Array.isArray(cur.sleepHistoryTombstones)
+                    ? cur.sleepHistoryTombstones.map(entry => ({ ...entry }))
+                    : cur.sleepHistoryTombstones
             };
 
             // Preserve old nested objects before shallow merge

@@ -240,7 +240,7 @@ const MQTTClient = {
                             this._restoreSubscriptions();
                             this._flushPendingMessages();
                             resolve(true);
-                        }, 500);
+                        }, 20);
                     },
                     onFailure: (err) => {
                         if (attemptGeneration !== this._connectionGeneration ||
@@ -403,7 +403,7 @@ const MQTTClient = {
      * state packet from the device. Broker connectivity or retained
      * availability alone is not sufficient for time-sensitive commands.
      */
-    hasLiveDeviceState(deviceId, maxAgeMs = this._staleConnectionThreshold + 15000) {
+    hasLiveDeviceState(deviceId, maxAgeMs = 135000) {
         if (!deviceId) return false;
         const state = this.getDeviceState(deviceId);
         const lastLive = Number(state && state._lastLiveStateAt);
@@ -412,6 +412,69 @@ const MQTTClient = {
             Number.isFinite(lastLive) &&
             lastLive > 0 &&
             Date.now() - lastLive <= maxAgeMs;
+    },
+
+    /**
+     * Ensure we have a fresh, non-retained live state packet from the device.
+     * If one is already fresh, resolves immediately; otherwise requests getState
+     * and waits briefly for the device to answer before failing.
+     */
+    ensureLiveDeviceState(deviceId, timeoutMs = 2500, maxAgeMs = 135000) {
+        const id = String(deviceId || '').trim().toUpperCase();
+        if (!id) return Promise.reject(new Error('No device selected'));
+        if (!this.connected) return Promise.reject(new Error('Not connected to MQTT broker'));
+        if (this.hasLiveDeviceState(id, maxAgeMs)) {
+            return Promise.resolve(this.getDeviceState(id));
+        }
+
+        if (!this.subscriptions.has(id)) {
+            this.subscribeDevice(id);
+        }
+
+        return new Promise((resolve, reject) => {
+            let settled = false;
+            const finish = (err, state) => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                this.off('onStateUpdate', onState);
+                err ? reject(err) : resolve(state);
+            };
+            const onState = (incomingId, state, meta = {}) => {
+                if (incomingId !== id || meta.source !== 'mqtt' ||
+                    meta.messageType !== 'state' || meta.retained === true) {
+                    return;
+                }
+                finish(null, state);
+            };
+            const timer = setTimeout(() => {
+                finish(new Error('Device is offline or has not sent fresh state'));
+            }, timeoutMs);
+
+            this.on('onStateUpdate', onState);
+            const sent = this.publishControl(id, { command: 'getState' }, {
+                queue: false,
+                localFallback: false
+            });
+            if (!sent) {
+                finish(new Error('Not connected to MQTT broker'));
+            }
+        });
+    },
+
+    refreshSubscribedDevices(staleAfterMs = 25000) {
+        if (!this.connected) return;
+        const now = Date.now();
+        this.subscriptions.forEach((_, id) => {
+            const state = this.getDeviceState(id);
+            const lastLive = Number(state && state._lastLiveStateAt) || 0;
+            if (!lastLive || now - lastLive > staleAfterMs) {
+                this.publishControl(id, { command: 'getState' }, {
+                    queue: false,
+                    localFallback: false
+                });
+            }
+        });
     },
 
     /**
@@ -479,7 +542,7 @@ const MQTTClient = {
             if (options.refreshState === true) {
                 const delay = Number(options.refreshDelayMs) >= 0
                     ? Number(options.refreshDelayMs)
-                    : 150;
+                    : 500;
                 refreshTimer = setTimeout(() => {
                     refreshTimer = null;
                     this.publishControl(id, { command: 'getState' }, {
@@ -545,7 +608,7 @@ const MQTTClient = {
             if (options.refreshState !== false) {
                 const delay = Number(options.refreshDelayMs) >= 0
                     ? Number(options.refreshDelayMs)
-                    : 150;
+                    : 500;
                 refreshTimer = setTimeout(() => {
                     refreshTimer = null;
                     this.publishControl(id, { command: 'getState' }, {
@@ -739,7 +802,7 @@ const MQTTClient = {
         });
     },
 
-    subscribeDevice(deviceId) {
+    subscribeDevice(deviceId, onSubscribed = null) {
         const id = deviceId.toUpperCase();
         const topics = {
             state: `lumibot/${id}/state`,
@@ -767,7 +830,7 @@ const MQTTClient = {
             topics.configImportAck = `lumibot/${id}/config-import-ack`;
         }
         this.subscriptions.set(id, topics);
-        if (this.connected) this._performSubscription(topics);
+        if (this.connected) this._performSubscription(topics, onSubscribed);
     },
 
     // FIX Issue #5 — register/clear a one-shot listener for the next
@@ -805,7 +868,7 @@ const MQTTClient = {
         this.deviceStates.delete(id);
     },
 
-    _performSubscription(topics) {
+    _performSubscription(topics, onSubscribed = null) {
         // CRITICAL: Guard against subscribing when not connected
         // This prevents AMQJS0011E "Invalid state not connected" errors
         if (!this.connected) {
@@ -818,12 +881,26 @@ const MQTTClient = {
         const subKey = topics.state;
         if (this._activeSubscriptions.has(subKey)) {
             if (window.DEBUG) console.debug(`[MQTT] Skipping duplicate subscription: ${subKey}`);
+            if (typeof onSubscribed === 'function') {
+                try { onSubscribed(); } catch (e) {}
+            }
             return;
         }
         try {
-            // Subscribe to BOTH topics immediately for fast online detection
-            // State topic uses QoS 0 (fire and forget - frequent updates)
-            this.client.subscribe(topics.state, { qos: 0 });
+            let subCallbackFired = false;
+            const fireSubscribed = () => {
+                if (subCallbackFired) return;
+                subCallbackFired = true;
+                if (typeof onSubscribed === 'function') {
+                    try { onSubscribed(); } catch (e) {}
+                }
+            };
+            // Subscribe to BOTH topics immediately for fast online detection.
+            // State topic uses QoS 0 and invokes onSubscribed as soon as SUBACK lands.
+            this.client.subscribe(topics.state, { qos: 0, onSuccess: fireSubscribed });
+            if (typeof onSubscribed === 'function') {
+                setTimeout(fireSubscribed, 250);
+            }
             // Availability topic uses QoS 1 to ensure retained LWT messages are delivered
             this.client.subscribe(topics.availability, { qos: 1 });
             // Diagnostics is command-response style; subscribe up front so a
@@ -859,7 +936,7 @@ const MQTTClient = {
                 if (this.connected) {
                     this._performSubscription(topics);
                 }
-            }, index * 500);
+            }, index * 40);
             this.pendingSubscriptionTimers.push(timerId);
             index++;
         });
@@ -1011,9 +1088,10 @@ const MQTTClient = {
                 this.forceReconnect();
             } else {
                 if (window.DEBUG) console.debug('[MQTT] Connection appears healthy');
-                // Even if healthy, reset last message time to give benefit of doubt
-                // The subscriptions will receive messages soon if truly connected
+                // Even if healthy, reset last message time and refresh any device
+                // whose live state went stale while the tab was backgrounded.
                 this._lastMessageTime = Date.now();
+                this.refreshSubscribedDevices(25000);
             }
         }
     },
@@ -1468,15 +1546,22 @@ const MQTTClient = {
      * after DST transitions.
      * @param {string} deviceId - Device ID to sync timezone to
      */
+    _lastSyncedTzByDevice: new Map(),
+
     syncTimezoneToDevice(deviceId) {
         if (!this.connected || !deviceId) return false;
+        const id = String(deviceId).trim().toUpperCase();
         const tz = this.getTimezonePayload();
+        const tzKey = `${tz.gmtOffset}|${tz.daylightOffset}|${tz.tzPosix || ''}`;
+        if (this._lastSyncedTzByDevice.get(id) === tzKey) return true;
         const cfgPayload = {
             gmtOffset: tz.gmtOffset,
             daylightOffset: tz.daylightOffset
         };
         if (tz.tzPosix) cfgPayload.tzPosix = tz.tzPosix;
-        return this.publishConfig(deviceId, { config: cfgPayload });
+        const sent = this.publishConfig(id, { config: cfgPayload });
+        if (sent) this._lastSyncedTzByDevice.set(id, tzKey);
+        return sent;
     },
 
     /**

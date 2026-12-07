@@ -3594,6 +3594,7 @@ async function handleCompactDeviceTap(card, deviceId) {
   if (card.dataset.controlBusy === 'true') return;
   setDashboardCardControlBusy(card, true);
   if (typeof Haptic !== 'undefined') Haptic.selection();
+  showDashboardIntent(card, deviceId, 'power');
   try {
     // Compact-card taps are another power-control surface. Route them through
     // the same live-state confirmation and BEDTIME guard as the explicit
@@ -3636,8 +3637,17 @@ function requireLiveDashboardState(deviceId) {
   return state;
 }
 
+async function resolveLiveDashboardState(deviceId) {
+  if (typeof MQTTClient !== 'undefined' && MQTTClient.connected &&
+      !MQTTClient.hasLiveDeviceState(deviceId) &&
+      typeof MQTTClient.ensureLiveDeviceState === 'function') {
+    await MQTTClient.ensureLiveDeviceState(deviceId, 2500);
+  }
+  return requireLiveDashboardState(deviceId);
+}
+
 async function confirmDashboardPower(deviceId) {
-  const current = requireLiveDashboardState(deviceId);
+  const current = await resolveLiveDashboardState(deviceId);
   const light = current.light !== true;
   // BEDTIME is required to keep the lamp on. Do not offer a second app path
   // that can turn it off while a sleep session is active.
@@ -3658,7 +3668,7 @@ async function confirmDashboardPower(deviceId) {
       timeoutMs: DASHBOARD_CONFIRM_TIMEOUT_MS,
       requireLive: true,
       refreshState: true,
-      refreshDelayMs: 150
+      refreshDelayMs: 500
     }
   );
 }
@@ -3666,7 +3676,7 @@ async function confirmDashboardPower(deviceId) {
 async function confirmDashboardMode(deviceId, rawMode) {
   const mode = Number(rawMode);
   if (![0, 1, 3, 4].includes(mode)) throw new Error('Invalid device mode');
-  const current = requireLiveDashboardState(deviceId);
+  const current = await resolveLiveDashboardState(deviceId);
   const isSleeping = current.isSleeping === true;
   if (Number(current.mode) === mode && isSleeping === (mode === 3)) return current;
 
@@ -3703,13 +3713,13 @@ async function confirmDashboardMode(deviceId, rawMode) {
       timeoutMs: DASHBOARD_CONFIRM_TIMEOUT_MS,
       requireLive: true,
       refreshState: true,
-      refreshDelayMs: 150
+      refreshDelayMs: 500
     }
   );
 }
 
 async function confirmDashboardAlarm(deviceId, enabled) {
-  const current = requireLiveDashboardState(deviceId);
+  const current = await resolveLiveDashboardState(deviceId);
   if (current.config && current.config.alarmEnabled === enabled) return current;
   if (typeof MQTTClient.publishConfigAndConfirm !== 'function') {
     throw new Error('Confirmed alarm updates are unavailable');
@@ -3731,7 +3741,7 @@ async function confirmDashboardAlarm(deviceId, enabled) {
       timeoutMs: DASHBOARD_CONFIRM_TIMEOUT_MS,
       requireLive: true,
       refreshState: true,
-      refreshDelayMs: 150
+      refreshDelayMs: 500
     }
   );
 }
@@ -4341,50 +4351,54 @@ async function initMQTT() {
 
       console.log(`[Index] [${index + 1}/${devices.length}] Subscribing to: ${device.id}`);
 
-      // 1. Subscribe
-      MQTTClient.subscribeDevice(device.id);
+      // 1. Subscribe and request live state as soon as SUBACK lands (avoids
+      // racing getState ahead of SUBSCRIBE over high-latency WAN/ngrok links).
+      let stateRequested = false;
+      const requestInitialState = () => {
+        if (stateRequested || !MQTTClient.connected) return;
+        stateRequested = true;
+        MQTTClient.publishControl(device.id, { command: 'getState' });
 
-      // 2. Wait 150ms then request state (reduced from 300ms — _activeSubscriptions guard prevents floods)
-      setTimeout(() => {
-        if (MQTTClient.connected) {
-          MQTTClient.publishControl(device.id, { command: 'getState' });
+        // Retry once at 1.5s if no fresh live state arrived yet.
+        setTimeout(() => {
+          if (MQTTClient.connected && !MQTTClient.hasLiveDeviceState(device.id)) {
+            MQTTClient.publishControl(device.id, { command: 'getState' });
+          }
+        }, 1500);
 
-          setTimeout(() => {
-            const currentState = MQTTClient.getDeviceState(device.id);
-            // Check if device has received any real state response (not just a stale LWT)
-            const hasRealState = currentState && (currentState.position !== undefined || currentState.blindPosition !== undefined || currentState.light !== undefined || currentState.mode !== undefined);
-            // If the device has no state yet, or it's not confirmed online
-            if (!currentState || currentState._online === undefined || (!hasRealState && currentState._online === false)) {
-                console.log(`[Index] Waiting for live state from ${device.id}.`);
-                const waitingState = currentState
-                  ? { ...currentState, _online: undefined, _waitingForLiveState: true }
-                  : { _online: undefined, _waitingForLiveState: true };
-                MQTTClient.deviceStates.set(device.id, waitingState);
-                if (typeof StateStore !== 'undefined') StateStore.update(device.id, waitingState);
-                MQTTClient.callbacks.onStateUpdate.forEach(cb => { try { cb(device.id, waitingState); } catch(e){} });
-            }
-          }, 3000);
+        setTimeout(() => {
+          const currentState = MQTTClient.getDeviceState(device.id);
+          const hasRealState = currentState && (currentState.position !== undefined || currentState.blindPosition !== undefined || currentState.light !== undefined || currentState.mode !== undefined);
+          if (!currentState || currentState._online === undefined || (!hasRealState && currentState._online === false)) {
+            console.log(`[Index] Waiting for live state from ${device.id}.`);
+            const waitingState = currentState
+              ? { ...currentState, _online: undefined, _waitingForLiveState: true }
+              : { _online: undefined, _waitingForLiveState: true };
+            MQTTClient.deviceStates.set(device.id, waitingState);
+            if (typeof StateStore !== 'undefined') StateStore.update(device.id, waitingState);
+            MQTTClient.callbacks.onStateUpdate.forEach(cb => { try { cb(device.id, waitingState); } catch(e){} });
+          }
+        }, 3000);
 
-          setTimeout(() => {
-            const currentState = MQTTClient.getDeviceState(device.id);
-            const hasRealState = currentState && (currentState.position !== undefined || currentState.blindPosition !== undefined || currentState.light !== undefined || currentState.mode !== undefined);
-            if (!currentState || (!hasRealState && currentState._online !== true)) {
-                console.log(`[Index] Device timeout: ${device.id}. Marking as Offline after grace period.`);
-                const offlineState = currentState
-                  ? { ...currentState, _online: false, _waitingForLiveState: false, _offlineConfirmed: true }
-                  : { _online: false, _waitingForLiveState: false, _offlineConfirmed: true };
-                MQTTClient.deviceStates.set(device.id, offlineState);
-                if (typeof StateStore !== 'undefined') StateStore.update(device.id, offlineState);
-                MQTTClient.callbacks.onStateUpdate.forEach(cb => { try { cb(device.id, offlineState); } catch(e){} });
-            }
-          }, 12000);
+        setTimeout(() => {
+          const currentState = MQTTClient.getDeviceState(device.id);
+          const hasRealState = currentState && (currentState.position !== undefined || currentState.blindPosition !== undefined || currentState.light !== undefined || currentState.mode !== undefined);
+          if (!currentState || (!hasRealState && currentState._online !== true)) {
+            console.log(`[Index] Device timeout: ${device.id}. Marking as Offline after grace period.`);
+            const offlineState = currentState
+              ? { ...currentState, _online: false, _waitingForLiveState: false, _offlineConfirmed: true }
+              : { _online: false, _waitingForLiveState: false, _offlineConfirmed: true };
+            MQTTClient.deviceStates.set(device.id, offlineState);
+            if (typeof StateStore !== 'undefined') StateStore.update(device.id, offlineState);
+            MQTTClient.callbacks.onStateUpdate.forEach(cb => { try { cb(device.id, offlineState); } catch(e){} });
+          }
+        }, 12000);
 
-          // 3. Wait 200ms before processing next device (reduced from 500ms)
-          setTimeout(() => {
-            subscribeSequentially(devices, index + 1);
-          }, 200);
-        }
-      }, 300);
+        setTimeout(() => {
+          subscribeSequentially(devices, index + 1);
+        }, 50);
+      };
+      MQTTClient.subscribeDevice(device.id, requestInitialState);
     };
 
     // Start the sequence

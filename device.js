@@ -267,7 +267,6 @@ async function connectMQTT() {
             if (window.DEBUG) console.debug('[Device] MQTT Connected');
             if (window.DEBUG) console.debug(`[Device] 🔗 Subscribing to device: ${DeviceState.deviceId}`);
             DeviceState.connected = true;
-            MQTTClient.subscribeDevice(DeviceState.deviceId);
 
             // Hide offline overlay if it was shown
             hideOfflineOverlay();
@@ -279,27 +278,31 @@ async function connectMQTT() {
             // a checking state until a fresh, non-retained state packet arrives.
             updateStatusBadge(undefined, false);
 
-            // CRITICAL: Request current device state after subscribing
-            // This ensures we get the current mode/light state even if device hasn't published recently
-            setTimeout(() => {
+            // CRITICAL: Request current device state as soon as SUBACK lands so
+            // getState never races ahead of SUBSCRIBE over WAN/ngrok links.
+            let initialStateRequested = false;
+            const requestInitialDeviceState = () => {
+                if (initialStateRequested || !MQTTClient.connected) return;
+                initialStateRequested = true;
                 if (window.DEBUG) console.debug('[Device] 📡 Requesting current device state...');
                 MQTTClient.publishControl(DeviceState.deviceId, { command: 'getState' });
 
-                // TIMEZONE FIX: Sync browser's current timezone to device on every connect.
-                // This ensures the device always has the correct local time, even after DST changes.
-                // Without this, the device would keep stale timezone offsets from EEPROM until
-                // someone manually changed a config setting on the blinds page.
-                MQTTClient.syncTimezoneToDevice(DeviceState.deviceId);
+                // TIMEZONE FIX: Defer timezone sync slightly so it never competes
+                // with initial state hydration or the user's first tap.
+                setTimeout(() => {
+                    if (MQTTClient.connected) {
+                        MQTTClient.syncTimezoneToDevice(DeviceState.deviceId);
+                    }
+                }, 1200);
 
-                // Retrying logic: If we don't have config after 2.5s, ask again
-                // This handles cases where the device was just rebooting or network was glitchy
+                // Retrying logic: If we don't have live state or config after 2s, ask again
                 setTimeout(() => {
                     const hasConfig = DeviceState.state &&
                         DeviceState.state.config &&
                         Object.keys(DeviceState.state.config).length > 0;
 
-                    if (!hasConfig) {
-                        console.warn('[Device] 📡 Config still empty after 2.5s, retrying getState...');
+                    if (!hasConfig || !MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+                        console.warn('[Device] 📡 Fresh state still pending after 2s, retrying getState...');
                         MQTTClient.publishControl(DeviceState.deviceId, { command: 'getState' });
                     }
                     
@@ -319,9 +322,9 @@ async function connectMQTT() {
                             updateStatusBadge(false, false);
                         }
                     }, 2000);
-                }, 2500);
-
-            }, 500); // Small delay to ensure subscription is complete
+                }, 2000);
+            };
+            MQTTClient.subscribeDevice(DeviceState.deviceId, requestInitialDeviceState);
         });
 
         MQTTClient.on('onDisconnect', () => {
@@ -1263,12 +1266,22 @@ function sendRadarSetting(key, value) {
     return Boolean(sent);
 }
 
+let lastConfigRenderKey = null;
+
 function syncConfigUI(config) {
     // CRITICAL: Skip if config is empty - prevents showing defaults before device data arrives
     if (!config || typeof config !== 'object' || Object.keys(config).length === 0) {
         console.log('[Device] syncConfigUI: No config data yet, skipping to prevent showing defaults');
         return;
     }
+
+    // Memoize by serialized config snapshot so frequent radar/timer/light packets
+    // don't rewrite 25+ unrelated settings DOM nodes on every MQTT message.
+    const configKey = JSON.stringify(config);
+    if (configKey === lastConfigRenderKey) {
+        return;
+    }
+    lastConfigRenderKey = configKey;
 
     // Helper to show value or '--' if missing
     const showOrMissing = (val, suffix = '') => {
@@ -1352,16 +1365,28 @@ function syncConfigUI(config) {
         Utils.formatDuration(config.sleepTargetDuration ?? 480);
 }
 
+let lastDeviceInfoKey = null;
 function updateDeviceInfo(state) {
-    document.getElementById('infoFirmware').textContent = state.firmware || state.stats?.firmware || '--';
-    document.getElementById('infoUptime').textContent = formatUptime(state.uptime || 0);
-    document.getElementById('infoIP').textContent = state.ip || '--';
-    document.getElementById('infoRSSI').textContent = state.rssi ? `${state.rssi}dBm` : '--';
-    document.getElementById('infoHeap').textContent = state.heap ? `${Math.round(state.heap / 1024)}KB` : '--';
-    document.getElementById('infoCpuTemp').textContent = state.cpuTemp ? `${state.cpuTemp.toFixed(1)}°C` : '--';
+    const fw = state.firmware || state.stats?.firmware || '--';
+    const uptime = state.uptime || 0;
+    const ip = state.ip || '--';
+    const rssi = state.rssi ?? state.stats?.wifiSignal;
+    const heap = state.heap ? Math.round(state.heap / 1024) : 0;
+    const cpuTemp = state.cpuTemp ? state.cpuTemp.toFixed(1) : '--';
+    const infoKey = `${fw}|${uptime}|${ip}|${rssi}|${heap}|${cpuTemp}`;
+    if (infoKey === lastDeviceInfoKey) return;
+    lastDeviceInfoKey = infoKey;
+
+    document.getElementById('infoFirmware').textContent = fw;
+    document.getElementById('infoUptime').textContent = formatUptime(uptime);
+    document.getElementById('infoIP').textContent = ip;
+    document.getElementById('infoRSSI').textContent = rssi ? `${rssi}dBm` : '--';
+    document.getElementById('infoHeap').textContent = heap ? `${heap}KB` : '--';
+    document.getElementById('infoCpuTemp').textContent = cpuTemp !== '--' ? `${cpuTemp}°C` : '--';
 }
 
 // Update Day Idle mode sunrise/sunset times from device state
+let lastDayIdleKey = null;
 function updateDayIdleTimes(state) {
     const sunriseEl = document.getElementById('sunriseTime');
     const sunsetEl = document.getElementById('sunsetTime');
@@ -1371,6 +1396,10 @@ function updateDayIdleTimes(state) {
     // Get offsets from GLOBAL localStorage (these are now managed from the index page settings)
     const sunriseOffset = parseInt(localStorage.getItem('zaylo-SunriseOffset') || '0', 10);
     const sunsetOffset = parseInt(localStorage.getItem('zaylo-SunsetOffset') || '0', 10);
+
+    const dayIdleKey = `${state.sunriseTime}|${state.config?.sunriseMinute}|${sunriseOffset}|${state.sunsetTime}|${state.config?.sunsetMinute}|${sunsetOffset}`;
+    if (dayIdleKey === lastDayIdleKey) return;
+    lastDayIdleKey = dayIdleKey;
 
     // Helper to format time from various sources
     const formatTime = (value, offsetMinutes, isSunset) => {
@@ -2837,7 +2866,7 @@ function handleSleepSwipe(isSwipeLeft) {
 // Track pending mode changes to prevent race conditions
 let pendingModeChange = null;
 let modeChangeTimeout = null;
-const MODE_CHANGE_DEBOUNCE_MS = 200;
+const MODE_CHANGE_DEBOUNCE_MS = 0;
 const MODE_CHANGE_LOCK_MS = 2000; // Lock UI updates for 2s after mode change (increased from 1s)
 const DEVICE_CONFIRM_TIMEOUT_MS = 10000;
 let sleepTransitionPending = false;
@@ -2952,7 +2981,7 @@ async function requestSleepTransition(shouldSleep, exitMode = 0) {
                 timeoutMs: DEVICE_CONFIRM_TIMEOUT_MS,
                 requireLive: true,
                 refreshState: true,
-                refreshDelayMs: 150
+                refreshDelayMs: 500
             }
         );
 
@@ -3064,7 +3093,7 @@ async function requestStandardModeTransition(mode, stateSnapshot) {
             timeoutMs: DEVICE_CONFIRM_TIMEOUT_MS,
             requireLive: true,
             refreshState: true,
-            refreshDelayMs: 150
+            refreshDelayMs: 500
         }
     );
 }
@@ -3084,7 +3113,7 @@ function setupControlHandlers() {
     // accepts intentional quick corrections, so a 1s UI lock made the device
     // feel unresponsive during fast on/off changes.
     let lastPowerToggle = 0;
-    const POWER_DEBOUNCE_MS = 250;
+    const POWER_DEBOUNCE_MS = 120;
 
     powerBtn.addEventListener('click', async () => {
         const now = Date.now();
@@ -3113,9 +3142,30 @@ function setupControlHandlers() {
         lastPowerToggle = now;
 
         if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
-            Toast.error('Device is offline. Power was not changed.');
-            Haptic.error();
-            return;
+            if (typeof MQTTClient.ensureLiveDeviceState === 'function') {
+                if (powerBtn) {
+                    powerBtn.disabled = true;
+                    powerBtn.setAttribute('aria-busy', 'true');
+                    powerBtn.classList.add('z-pending');
+                }
+                try {
+                    await MQTTClient.ensureLiveDeviceState(DeviceState.deviceId, 2500);
+                } catch (err) {
+                    Toast.error('Device is offline. Power was not changed.');
+                    Haptic.error();
+                    return;
+                } finally {
+                    if (powerBtn) {
+                        powerBtn.disabled = false;
+                        powerBtn.setAttribute('aria-busy', 'false');
+                        powerBtn.classList.remove('z-pending');
+                    }
+                }
+            } else {
+                Toast.error('Device is offline. Power was not changed.');
+                Haptic.error();
+                return;
+            }
         }
 
         const currentState = (StateStore.get(DeviceState.deviceId) || DeviceState.state || {}).light === true;
@@ -3145,6 +3195,10 @@ function setupControlHandlers() {
             powerLabel.textContent = newState ? 'ON' : 'OFF';
             powerLabel.classList.toggle('active', newState);
         }
+        if (switchInner) {
+            switchInner.classList.toggle('glowing', newState);
+        }
+        updateAmbientBackground(newState);
 
         // Haptic feedback
         if (typeof Haptic !== 'undefined') {
@@ -3199,6 +3253,15 @@ function setupControlHandlers() {
             }
 
             if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+                if (typeof MQTTClient.ensureLiveDeviceState === 'function') {
+                    MQTTClient.ensureLiveDeviceState(DeviceState.deviceId, 2500)
+                        .then(() => btn.click())
+                        .catch(() => {
+                            Toast.error('Device is offline. Mode was not changed.');
+                            Haptic.error();
+                        });
+                    return;
+                }
                 Toast.error('Device is offline. Mode was not changed.');
                 Haptic.error();
                 return;
@@ -5917,7 +5980,7 @@ async function mutateSleepHistory(mutation) {
                 timeoutMs: DEVICE_CONFIRM_TIMEOUT_MS,
                 requireLive: true,
                 refreshState: true,
-                refreshDelayMs: 150
+                refreshDelayMs: 500
             }
         );
 

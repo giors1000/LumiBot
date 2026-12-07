@@ -1568,6 +1568,13 @@ const DeviceList = {
   _homeId: (() => {
     try { return localStorage.getItem('zaylo-activeHomeId') || null; } catch(e) { return null; }
   })(),
+  _cache: null,
+  _cacheKey: null,
+
+  _invalidateCache() {
+    this._cache = null;
+    this._cacheKey = null;
+  },
 
   /**
    * Scope localStorage cache to a specific home.
@@ -1579,23 +1586,30 @@ const DeviceList = {
     if (homeId && homeId !== this._homeId) {
       this._homeId = homeId;
       this.STORAGE_KEY = 'zaylo-devices-' + homeId;
+      this._invalidateCache();
       if (window.DEBUG) console.log(`[DeviceList] Storage scoped to home: ${homeId}`);
     }
   },
 
   getAll() {
+    if (this._cache && this._cacheKey === this.STORAGE_KEY) {
+      return this._cache;
+    }
     const value = Storage.get(this.STORAGE_KEY, []);
     if (!Array.isArray(value)) {
       console.warn('[DeviceList] Ignoring malformed stored device list');
       return [];
     }
-    return value.filter(device => device && typeof device === 'object' &&
+    const valid = value.filter(device => device && typeof device === 'object' &&
       typeof device.id === 'string' && device.id.trim().length > 0);
+    this._cache = valid;
+    this._cacheKey = this.STORAGE_KEY;
+    return valid;
   },
 
   add(device) {
     if (!device || typeof device.id !== 'string') return false;
-    const devices = this.getAll();
+    const devices = [...this.getAll()];
     // CRITICAL: Strict sanitization (fail-safe)
     const id = device.id.toUpperCase().replace(/[^A-F0-9]/g, '');
     // Check for duplicate
@@ -1613,6 +1627,8 @@ const DeviceList = {
       addedAt: Date.now()
     });
     Storage.set(this.STORAGE_KEY, devices);
+    this._cache = devices;
+    this._cacheKey = this.STORAGE_KEY;
     return true;
   },
 
@@ -1621,16 +1637,20 @@ const DeviceList = {
     const id = deviceId.toUpperCase().trim();
     const filtered = devices.filter(d => d.id !== id);
     Storage.set(this.STORAGE_KEY, filtered);
+    this._cache = filtered;
+    this._cacheKey = this.STORAGE_KEY;
     return filtered.length !== devices.length;
   },
 
   update(deviceId, updates) {
-    const devices = this.getAll();
+    const devices = [...this.getAll()];
     const id = deviceId.toUpperCase().trim();
     const index = devices.findIndex(d => d.id === id);
     if (index === -1) return false;
     devices[index] = { ...devices[index], ...updates };
     Storage.set(this.STORAGE_KEY, devices);
+    this._cache = devices;
+    this._cacheKey = this.STORAGE_KEY;
     return true;
   },
 
@@ -1640,6 +1660,13 @@ const DeviceList = {
     return this.getAll().find(d => d.id === id) || null;
   }
 };
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === DeviceList.STORAGE_KEY) {
+      DeviceList._invalidateCache();
+    }
+  });
+}
 
 // ============================================
 // Utility Functions
