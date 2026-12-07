@@ -228,19 +228,21 @@ const MQTTClient = {
                             this.reconnectAttempts = 0;
 
                             // DEBOUNCE: Check if we reconnected before disconnect notification fired
+                            let quickReconnect = false;
                             if (this._disconnectTimer) {
                                 clearTimeout(this._disconnectTimer);
                                 this._disconnectTimer = null;
+                                quickReconnect = true;
                                 if (window.DEBUG) console.debug('[MQTT] ⚡ Suppressed disconnect notification (quick reconnect)');
                                 // Suppress onConnect too since we "never left"
                             } else {
                                 this.callbacks.onConnect.forEach(cb => { try { cb(); } catch (e) { } });
                             }
 
-                            this._restoreSubscriptions();
+                            this._restoreSubscriptions(quickReconnect);
                             this._flushPendingMessages();
                             resolve(true);
-                        }, 20);
+                        }, 120);
                     },
                     onFailure: (err) => {
                         if (attemptGeneration !== this._connectionGeneration ||
@@ -427,10 +429,6 @@ const MQTTClient = {
             return Promise.resolve(this.getDeviceState(id));
         }
 
-        if (!this.subscriptions.has(id)) {
-            this.subscribeDevice(id);
-        }
-
         return new Promise((resolve, reject) => {
             let settled = false;
             const finish = (err, state) => {
@@ -452,12 +450,24 @@ const MQTTClient = {
             }, timeoutMs);
 
             this.on('onStateUpdate', onState);
-            const sent = this.publishControl(id, { command: 'getState' }, {
-                queue: false,
-                localFallback: false
-            });
-            if (!sent) {
-                finish(new Error('Not connected to MQTT broker'));
+
+            const sendGetState = () => {
+                if (settled) return;
+                const sent = this.publishControl(id, { command: 'getState' }, {
+                    queue: false,
+                    localFallback: false
+                });
+                if (!sent) {
+                    finish(new Error('Not connected to MQTT broker'));
+                }
+            };
+
+            const existingTopics = this.subscriptions.get(id);
+            const isActivelySubscribed = !!(existingTopics && this._activeSubscriptions.has(existingTopics.state));
+            if (!isActivelySubscribed) {
+                this.subscribeDevice(id, sendGetState);
+            } else {
+                sendGetState();
             }
         });
     },
@@ -925,18 +935,29 @@ const MQTTClient = {
         }
     },
 
-    _restoreSubscriptions() {
+    _restoreSubscriptions(refreshOnSubscribe = false) {
         // Cancel any pending subscription timers from previous attempts
         this._clearPendingSubscriptionTimers();
 
         let index = 0;
-        this.subscriptions.forEach((topics) => {
+        this.subscriptions.forEach((topics, id) => {
+            if (this._activeSubscriptions.has(topics.state)) return;
             const timerId = setTimeout(() => {
                 // Re-check connection before attempting subscription
-                if (this.connected) {
-                    this._performSubscription(topics);
+                if (this.connected && !this._activeSubscriptions.has(topics.state)) {
+                    const onSub = refreshOnSubscribe
+                        ? () => {
+                            if (this.connected) {
+                                this.publishControl(id, { command: 'getState' }, {
+                                    queue: false,
+                                    localFallback: false
+                                });
+                            }
+                        }
+                        : null;
+                    this._performSubscription(topics, onSub);
                 }
-            }, index * 40);
+            }, (refreshOnSubscribe ? 0 : 200) + index * 150);
             this.pendingSubscriptionTimers.push(timerId);
             index++;
         });

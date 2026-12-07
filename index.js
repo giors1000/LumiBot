@@ -3464,6 +3464,27 @@ async function setupFirebaseSubscription(list, emptyState, countEl) {
         // Apply saved order before rendering
         const orderedDevices = CardReorder.applyOrder(mergedDevices);
         renderDeviceList(orderedDevices, list, emptyState, countEl);
+
+        // If MQTT is already connected when Firebase delivers newly added/synced
+        // devices, subscribe any device not yet tracked and request fresh state.
+        if (typeof MQTTClient !== 'undefined' && MQTTClient.connected) {
+          let subDelay = 0;
+          mergedDevices.forEach(d => {
+            if (d && d.id && /^[A-F0-9]+$/.test(d.id) && !MQTTClient.subscriptions.has(d.id)) {
+              const id = d.id;
+              setTimeout(() => {
+                if (MQTTClient.connected && !MQTTClient.subscriptions.has(id)) {
+                  MQTTClient.subscribeDevice(id, () => {
+                    if (MQTTClient.connected) {
+                      MQTTClient.publishControl(id, { command: 'getState' }, { queue: false, localFallback: false });
+                    }
+                  });
+                }
+              }, subDelay);
+              subDelay += 120;
+            }
+          });
+        }
       } else {
         console.debug('[Index] Data identical, skipping re-render');
       }
@@ -4396,7 +4417,7 @@ async function initMQTT() {
 
         setTimeout(() => {
           subscribeSequentially(devices, index + 1);
-        }, 50);
+        }, 120);
       };
       MQTTClient.subscribeDevice(device.id, requestInitialState);
     };

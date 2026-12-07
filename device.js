@@ -2942,10 +2942,25 @@ async function requestSleepTransition(shouldSleep, exitMode = 0) {
         return false;
     }
 
-    if (!MQTTClient.connected || !MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+    if (!MQTTClient.connected) {
         Toast.error('Device is offline. Sleep mode was not changed.');
         if (typeof Haptic !== 'undefined') Haptic.error();
         return false;
+    }
+    if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
+        if (typeof MQTTClient.ensureLiveDeviceState === 'function') {
+            try {
+                await MQTTClient.ensureLiveDeviceState(DeviceState.deviceId, 2500);
+            } catch (err) {
+                Toast.error('Device is offline. Sleep mode was not changed.');
+                if (typeof Haptic !== 'undefined') Haptic.error();
+                return false;
+            }
+        } else {
+            Toast.error('Device is offline. Sleep mode was not changed.');
+            if (typeof Haptic !== 'undefined') Haptic.error();
+            return false;
+        }
     }
 
     const currentState = StateStore.get(DeviceState.deviceId) || DeviceState.state || {};
@@ -3057,7 +3072,7 @@ async function requestSleepTransition(shouldSleep, exitMode = 0) {
 
 async function requestStandardModeTransition(mode, stateSnapshot) {
     const requestedMode = parseInt(mode, 10);
-    if (!Number.isInteger(requestedMode) || requestedMode < 0 || requestedMode > 3 || requestedMode === 3) {
+    if (!Number.isInteger(requestedMode) || ![0, 1, 4].includes(requestedMode)) {
         throw new Error('Invalid standard mode');
     }
     if (!MQTTClient.connected || !MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
@@ -3178,22 +3193,22 @@ function setupControlHandlers() {
         }
 
         // Try to update UI if possible
-        const powerBtn = document.getElementById('powerBtn');
-        const powerLabel = document.getElementById('powerLabel');
+        const activePowerBtn = document.getElementById('powerBtn') || powerBtn;
+        const activePowerLabel = document.getElementById('powerLabel') || powerLabel;
         const switchInner = document.querySelector('.switch-inner');
 
         // Show the requested state immediately (marked pending); the device's
         // confirmed state still decides the final UI, and a failure rolls back.
-        if (powerBtn) {
-            powerBtn.disabled = true;
-            powerBtn.setAttribute('aria-busy', 'true');
-            powerBtn.classList.toggle('active', newState);
-            powerBtn.classList.add('z-pending');
+        if (activePowerBtn) {
+            activePowerBtn.disabled = true;
+            activePowerBtn.setAttribute('aria-busy', 'true');
+            activePowerBtn.classList.toggle('active', newState);
+            activePowerBtn.classList.add('z-pending');
         }
 
-        if (powerLabel) {
-            powerLabel.textContent = newState ? 'ON' : 'OFF';
-            powerLabel.classList.toggle('active', newState);
+        if (activePowerLabel) {
+            activePowerLabel.textContent = newState ? 'ON' : 'OFF';
+            activePowerLabel.classList.toggle('active', newState);
         }
         if (switchInner) {
             switchInner.classList.toggle('glowing', newState);
@@ -3223,18 +3238,18 @@ function setupControlHandlers() {
             Haptic.error();
             updateUI(StateStore.get(DeviceState.deviceId) || DeviceState.state || {});
         } finally {
-            if (powerBtn) {
-                powerBtn.disabled = false;
-                powerBtn.setAttribute('aria-busy', 'false');
-                powerBtn.classList.remove('z-pending');
+            if (activePowerBtn) {
+                activePowerBtn.disabled = false;
+                activePowerBtn.setAttribute('aria-busy', 'false');
+                activePowerBtn.classList.remove('z-pending');
             }
         }
     });
 
     // Mode buttons with debouncing to prevent rapid mode switching issues
     document.querySelectorAll('[data-mode]').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const mode = parseInt(btn.dataset.mode);
+        btn.addEventListener('click', async () => {
+            const mode = parseInt(btn.dataset.mode, 10);
             console.debug(`[Device] Mode button clicked: ${mode}`);
 
             // Check if MQTT is connected
@@ -3254,17 +3269,27 @@ function setupControlHandlers() {
 
             if (!MQTTClient.hasLiveDeviceState(DeviceState.deviceId)) {
                 if (typeof MQTTClient.ensureLiveDeviceState === 'function') {
-                    MQTTClient.ensureLiveDeviceState(DeviceState.deviceId, 2500)
-                        .then(() => btn.click())
-                        .catch(() => {
-                            Toast.error('Device is offline. Mode was not changed.');
-                            Haptic.error();
+                    document.querySelectorAll('[data-mode]').forEach(button => {
+                        button.disabled = true;
+                        button.setAttribute('aria-busy', 'true');
+                    });
+                    try {
+                        await MQTTClient.ensureLiveDeviceState(DeviceState.deviceId, 2500);
+                    } catch (err) {
+                        Toast.error('Device is offline. Mode was not changed.');
+                        Haptic.error();
+                        return;
+                    } finally {
+                        document.querySelectorAll('[data-mode]').forEach(button => {
+                            button.disabled = false;
+                            button.setAttribute('aria-busy', 'false');
                         });
+                    }
+                } else {
+                    Toast.error('Device is offline. Mode was not changed.');
+                    Haptic.error();
                     return;
                 }
-                Toast.error('Device is offline. Mode was not changed.');
-                Haptic.error();
-                return;
             }
 
             // Clear any pending mode change

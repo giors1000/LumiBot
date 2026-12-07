@@ -1537,6 +1537,9 @@ const Storage = {
   set(key, value) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
+      if (typeof DeviceList !== 'undefined' && key === DeviceList.STORAGE_KEY) {
+        DeviceList._invalidateCache();
+      }
       return true;
     } catch (e) {
       console.error('Storage.set error:', e);
@@ -1547,6 +1550,9 @@ const Storage = {
   remove(key) {
     try {
       localStorage.removeItem(key);
+      if (typeof DeviceList !== 'undefined' && key === DeviceList.STORAGE_KEY) {
+        DeviceList._invalidateCache();
+      }
       return true;
     } catch (e) {
       return false;
@@ -1570,10 +1576,12 @@ const DeviceList = {
   })(),
   _cache: null,
   _cacheKey: null,
+  _cacheRaw: null,
 
   _invalidateCache() {
     this._cache = null;
     this._cacheKey = null;
+    this._cacheRaw = null;
   },
 
   /**
@@ -1592,10 +1600,24 @@ const DeviceList = {
   },
 
   getAll() {
-    if (this._cache && this._cacheKey === this.STORAGE_KEY) {
-      return this._cache;
+    let raw = null;
+    try {
+      raw = localStorage.getItem(this.STORAGE_KEY);
+    } catch (e) {
+      return [];
     }
-    const value = Storage.get(this.STORAGE_KEY, []);
+    if (this._cache && this._cacheKey === this.STORAGE_KEY && this._cacheRaw === raw) {
+      return [...this._cache];
+    }
+    let value = [];
+    if (raw) {
+      try {
+        value = JSON.parse(raw);
+      } catch (e) {
+        console.error('Storage.get error:', e);
+        value = [];
+      }
+    }
     if (!Array.isArray(value)) {
       console.warn('[DeviceList] Ignoring malformed stored device list');
       return [];
@@ -1604,12 +1626,13 @@ const DeviceList = {
       typeof device.id === 'string' && device.id.trim().length > 0);
     this._cache = valid;
     this._cacheKey = this.STORAGE_KEY;
-    return valid;
+    this._cacheRaw = raw;
+    return [...valid];
   },
 
   add(device) {
     if (!device || typeof device.id !== 'string') return false;
-    const devices = [...this.getAll()];
+    const devices = this.getAll();
     // CRITICAL: Strict sanitization (fail-safe)
     const id = device.id.toUpperCase().replace(/[^A-F0-9]/g, '');
     // Check for duplicate
@@ -1627,8 +1650,6 @@ const DeviceList = {
       addedAt: Date.now()
     });
     Storage.set(this.STORAGE_KEY, devices);
-    this._cache = devices;
-    this._cacheKey = this.STORAGE_KEY;
     return true;
   },
 
@@ -1637,20 +1658,16 @@ const DeviceList = {
     const id = deviceId.toUpperCase().trim();
     const filtered = devices.filter(d => d.id !== id);
     Storage.set(this.STORAGE_KEY, filtered);
-    this._cache = filtered;
-    this._cacheKey = this.STORAGE_KEY;
     return filtered.length !== devices.length;
   },
 
   update(deviceId, updates) {
-    const devices = [...this.getAll()];
+    const devices = this.getAll();
     const id = deviceId.toUpperCase().trim();
     const index = devices.findIndex(d => d.id === id);
     if (index === -1) return false;
     devices[index] = { ...devices[index], ...updates };
     Storage.set(this.STORAGE_KEY, devices);
-    this._cache = devices;
-    this._cacheKey = this.STORAGE_KEY;
     return true;
   },
 
